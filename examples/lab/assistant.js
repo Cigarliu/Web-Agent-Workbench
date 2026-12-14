@@ -17,8 +17,9 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
   <button>保存设置</button></form></details>
   <div id="history" hidden><label>切换对话<select id="conversation"></select></label></div>
   <div id="transcript" role="log"></div>
-  <div id="pending" aria-live="polite" hidden>
-    <p id="pendingHint"></p><div id="receipts"></div>
+  <div id="receipts" aria-live="polite" hidden>
+    <section id="pending" hidden><p id="pendingHint"></p><div id="currentReceipts"></div></section>
+    <section id="elsewhere" hidden><p id="otherHint"></p><div id="otherReceipts"></div></section>
   </div>
   <form id="chat"><textarea id="question" aria-label="消息" placeholder="告诉助手你想做什么…" rows="3" required></textarea>
   <div class="row"><button id="new" type="button">新对话</button><button id="stop" type="button" hidden>停止</button>
@@ -67,7 +68,9 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
       INVALID_ARGUMENTS: '提供的信息有误，需要更正后再试。',
       FORBIDDEN: '本次操作未获授权。',
       REPLAY_MISMATCH: '操作和上次不同，请先核对原结果。',
-      PENDING_WRITE: '上一笔写入仍需核对，后续更改已暂停。',
+      PENDING_WRITE: '相关更改仍需核对，这次没有重复提交。',
+      ALREADY_COMMITTED: '该请求已提交，无需再次执行。',
+      IDEMPOTENCY_CONFLICT: '业务编号已使用，请核对原请求。',
       INVALID_RESULT: '工具未返回可用的结果。',
       REVOKED: '操作权限已撤销。',
     }),
@@ -81,6 +84,9 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
     const stopped = m.status === 'stopped' ? '已停止' : m.status === 'interrupted' ? '本轮已中断' : m.error
     return [text, stopped].filter(Boolean).join('\n')
   }
+  function shortId(id) {
+    return id.slice(0, 8) + (id.includes('.') ? '.' + id.split('.').at(-1) : '')
+  }
   function showMessages(messages) {
     const feed = $('transcript')
     feed.replaceChildren()
@@ -89,6 +95,14 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
       row.className = m.role
       row.textContent = content(m)
       if (row.textContent) feed.append(row)
+      for (const item of m.results || []) {
+        if (item.state !== 'unknown' || !item.operationId) continue
+        const verdict = document.createElement('p')
+        verdict.className = 'verdict'
+        verdict.dataset.operation = item.operationId
+        verdict.textContent = shortId(item.operationId) + ' · 实际写入结果待核对，请勿重复提交。'
+        feed.append(verdict)
+      }
       // Past receipts are records of individual attempts. Current unknowns have a separate live panel.
       const errors = (m.results || []).filter((x) => !x.ok && x.state !== 'unknown')
       if (!errors.length) continue
@@ -154,24 +168,53 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
     refreshWhenReady = a.getState().phase !== 'ready'
     if (refreshWhenReady) return
     try {
-      const pending = await a.pendingOperations()
+      const workspace = { scope: 'workspace' }
+      const [pending, history] = await Promise.all([
+        a.pendingOperations(workspace),
+        Promise.all(
+          [...$('transcript').querySelectorAll('[data-operation]')].map(async (el) => [
+            el,
+            await a.operation(el.dataset.operation),
+          ]),
+        ),
+      ])
       if (read !== pendingRead) return
-      $('pending').hidden = pending.length === 0
+      for (const [el, op] of history) {
+        if (op?.state === 'committed') {
+          el.textContent = shortId(op.operationId) + ' · 已核对回执，写入已提交。'
+          el.classList.add('confirmed')
+        } else if (op?.state === 'not_committed') {
+          el.textContent = shortId(op.operationId) + ' · 已核对回执，这项更改未提交。'
+        }
+      }
+      const current = a.getState().session.id
+      $('receipts').hidden = pending.length === 0
+      $('pending').hidden = !pending.some((op) => op.sessionId === current)
+      $('elsewhere').hidden = !pending.some((op) => op.sessionId !== current)
       $('pendingHint').textContent = binding
-        ? '以下写入尚未确认。核对只查询回执，不会重发。'
+        ? '本次对话有写入尚未确认。核对只查询回执，不会重发。'
         : '有写入尚未确认。请重新加载扩展后核对回执。'
-      $('receipts').replaceChildren()
+      $('otherHint').textContent = binding
+        ? '工作区的其他对话有待核对的写入。'
+        : '请加载扩展以核对其他对话的写入。'
+      $('currentReceipts').replaceChildren()
+      $('otherReceipts').replaceChildren()
       for (const op of pending) {
         const row = document.createElement('p')
         const ref = document.createElement('small')
-        ref.textContent = op.name + ' · ' + op.operationId
+        ref.textContent =
+          (op.sessionId === current ? '当前对话' : '其他对话') +
+          ' · ' +
+          op.name +
+          ' · ' +
+          shortId(op.operationId)
         const button = document.createElement('button')
         button.textContent = '核对回执'
         button.onclick = async () => {
           button.disabled = true
           status('正在核对…')
           try {
-            const checked = await a.reconcileOperation(op.operationId)
+            const checked = await a.reconcileOperation(op.operationId, workspace)
             if (checked.state === 'committed') status('已核对，业务已提交。')
             else if (checked.state === 'not_committed') status('已核对，业务未提交。')
             else status('仍无法确认，请检查工作区后再核对。', true)
@@ -182,7 +225,7 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
           }
         }
         row.append(ref, document.createElement('br'), button)
-        $('receipts').append(row)
+        $(op.sessionId === current ? 'currentReceipts' : 'otherReceipts').append(row)
       }
       buttons()
     } catch (e) {
@@ -234,6 +277,7 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
       $('modelHelp').textContent = ''
       $('settings').open = false
       show()
+      await refreshPending()
       status('设置已保存，发送消息时连接模型。')
     },
     'submit',
@@ -268,10 +312,15 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
         const pending = a.send(q)
         $('question').value = ''
         const result = await pending
-        const errors = result.results.filter((x) => !x.ok && x.state !== 'unknown')
+        const summary = result.operationSummary
+        const errors = summary.failed + summary.notCommitted
         status(
-          errors.length ? '本轮有 ' + errors.length + ' 项操作未完成。请核对工作区。' : '',
-          !!errors.length,
+          summary.status === 'pending'
+            ? '有写入待核对，请勿重发。'
+            : errors
+              ? '本轮有 ' + errors + ' 项操作未完成。请核对工作区。'
+              : '',
+          !!errors || !!summary.pending,
         )
         await a.commit()
       } finally {

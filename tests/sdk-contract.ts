@@ -31,6 +31,8 @@ const saveTool: HostTool = {
   ...spec,
   name: 'save_item',
   effect: 'write',
+  resourceKey: args => 'item/' + String(args.id),
+  idempotencyKey: args => String(args.requestId),
   authorize: (_, ctx) => canWrite(ctx.operationId, ctx),
   async run(args, ctx) {
     const intentId: string | undefined = ctx.intentId
@@ -77,6 +79,17 @@ export async function client(problem: (error: AgentError | TurnError) => void) {
   })
   try {
     await host.open()
+    const options = {scope:'workspace'} as const
+    for (const item of await host.pendingOperations(options)) {
+      await host.operation(item.operationId, options)
+      await host.reconcileOperation(item.operationId, options)
+    }
+    const removed: number = await host.pruneOperations()
+    console.log(removed)
+    // @ts-expect-error No global operation scope
+    await host.pendingOperations({scope:'all'})
+    // @ts-expect-error A key must be deterministic and synchronous
+    const asyncKey: WriteTool = {...saveTool, resourceKey: async () => 'invalid'}
     const pending: Operation[] = await host.pendingOperations()
     for (const item of pending) {
       const record: Operation = await host.reconcileOperation(item.operationId)
@@ -96,6 +109,7 @@ export async function client(problem: (error: AgentError | TurnError) => void) {
       problem(error)
     } else if (isTurnError(error)) {
       const message: Result = error.messageRecord
+      console.log(message.operationSummary.pending)
       const name: 'TurnError' | 'AbortError' = error.name
       console.log(name, message.results)
       problem(error)

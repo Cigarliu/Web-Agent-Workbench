@@ -4,7 +4,8 @@ import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
 import { harness } from './harness.mjs'
 
-const turns = 24
+const turns = Number(process.env.WB_SOAK_TURNS || 24)
+assert(Number.isSafeInteger(turns) && turns > 1)
 let calls = 0
 const service = createServer(async (req, res) => {
   for await (const _ of req) {

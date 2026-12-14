@@ -22,7 +22,7 @@ export function recover(t) {
   for (const m of t.messages) {
     if (m.status === 'running') {
       m.status = 'interrupted'
-      m.error = '页面在运行时关闭。已恢复上一次完成的上下文，可重新发送。'
+      m.error = '页面在运行时关闭。已恢复上一次完成的上下文。重试前请检查已生成的文件和待核实的写入。'
     }
   }
   return t
@@ -100,6 +100,39 @@ export function createStorage(suffix = '') {
       })
     return db
   }
+  const range = (prefix) => IDBKeyRange.bound(prefix, prefix + '\uffff')
+  // Old databases have op/ records only. Build the small pending index once,
+  // in the same exclusive workspace lock as all new writes. Never scan receipts per call.
+  let indexed
+  async function transaction(fn) {
+    const tx = (await database()).transaction('settings', 'readwrite', { durability: 'strict' })
+    try {
+      const result = await fn(tx.store)
+      await tx.done
+      return result
+    } catch (error) {
+      try {
+        tx.abort()
+      } catch {}
+      await tx.done.catch(() => {})
+      throw error
+    }
+  }
+  function prepare() {
+    return (indexed ??= transaction(async (store) => {
+      if (await store.get('writes-index-v1')) return
+      let cursor = await store.openCursor(range('op/'))
+      while (cursor) {
+        const row = cursor.value
+        if (row.state === 'unknown') await store.put(row, 'pending/' + row.operationId)
+        cursor = await cursor.continue()
+      }
+      await store.put(true, 'writes-index-v1')
+    }).catch((e) => {
+      indexed = undefined
+      throw e
+    }))
+  }
   return {
     async list() {
       return (await (await database()).getAll('index')).sort((a, b) => b.updated - a.updated)
@@ -140,21 +173,60 @@ export function createStorage(suffix = '') {
     async operation(id) {
       return (await database()).get('settings', 'op/' + id)
     },
+    async intentOperations(intentId) {
+      return (await database()).getAll('settings', range('op/' + intentId + '.'))
+    },
+    async committedKey(digest) {
+      return (await database()).get('settings', 'idem/' + digest)
+    },
     async pendingOperations(sessionId) {
-      const tx = (await database()).transaction('settings')
-      const rows = []
-      let cursor = await tx.store.openCursor(IDBKeyRange.bound('op/', 'op/\uffff'))
-      while (cursor) {
-        const row = cursor.value
-        if (row.sessionId === sessionId && row.state === 'unknown') rows.push(row)
-        cursor = await cursor.continue()
-      }
-      await tx.done
-      return rows
+      await prepare()
+      const rows = await (await database()).getAll('settings', range('pending/'))
+      return sessionId === undefined ? rows : rows.filter((row) => row.sessionId === sessionId)
     },
     async writeOperation(row) {
-      const tx = (await database()).transaction('settings', 'readwrite', { durability: 'strict' })
-      await Promise.all([tx.store.put(row, 'op/' + row.operationId), tx.done])
+      await prepare()
+      return transaction(async (store) => {
+        const key = 'op/' + row.operationId
+        const old = await store.get(key)
+        if (
+          old &&
+          (old.digest !== row.digest ||
+            old.sessionId !== row.sessionId ||
+            old.state === 'committed' ||
+            (old.state === 'unknown') === (row.state === 'unknown'))
+        )
+          throw Error('写入记录状态已变化，请核对原回执。')
+        const record = { ...row, updatedAt: Date.now() }
+        await store.put(record, key)
+        if (row.state === 'unknown') await store.put(record, 'pending/' + row.operationId)
+        else await store.delete('pending/' + row.operationId)
+        if (row.idempotencyDigest && row.state === 'committed')
+          await store.add(
+            { operationId: row.operationId, digest: row.digest },
+            'idem/' + row.idempotencyDigest,
+          )
+      })
+    },
+    // Explicit maintenance only. Live retry slots and unresolved records never expire.
+    async pruneOperations() {
+      await prepare()
+      const live = new Set(await (await database()).getAllKeys('index'))
+      return transaction(async (store) => {
+        let cursor = await store.openCursor(range('op/')),
+          removed = 0
+        while (cursor) {
+          const row = cursor.value
+          if (row.state !== 'unknown' && !live.has(row.sessionId)) {
+            await cursor.delete()
+            if (row.idempotencyDigest && row.state === 'committed')
+              await store.put({ digest: row.digest }, 'idem/' + row.idempotencyDigest)
+            removed++
+          }
+          cursor = await cursor.continue()
+        }
+        return removed
+      })
     },
     close() {
       closed = true

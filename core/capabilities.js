@@ -11,9 +11,14 @@ function check(condition, message) {
 }
 export function pinTool(t, owner = 'host', version = '1') {
   check(t && typeof t.run === 'function' && typeof t.description === 'string', '需要工具描述和实现。')
-  check(!t.authorize || typeof t.authorize === 'function', '无效的工具授权函数。')
-  check(!t.reconcile || typeof t.reconcile === 'function', '无效的回执查询函数。')
-  check(!t.effect || ['read', 'write'].includes(t.effect), '工具需声明 read 或 write。')
+  check(t.authorize === undefined || typeof t.authorize === 'function', '无效的工具授权函数。')
+  check(t.reconcile === undefined || typeof t.reconcile === 'function', '无效的回执查询函数。')
+  check(t.effect === undefined || ['read', 'write'].includes(t.effect), '工具需声明 read 或 write。')
+  for (const key of ['resourceKey', 'idempotencyKey'])
+    check(
+      t[key] === undefined || (t.effect === 'write' && typeof t[key] === 'function'),
+      key + ' 需要写工具的键函数。',
+    )
   return Object.freeze({
     name: t.name,
     owner,
@@ -22,6 +27,8 @@ export function pinTool(t, owner = 'host', version = '1') {
     run: t.run,
     reconcile: t.reconcile,
     authorize: t.authorize,
+    resourceKey: t.resourceKey,
+    idempotencyKey: t.idempotencyKey,
     structured: !!t.structured,
     network: !!t.network,
     effect: t.effect || 'read',

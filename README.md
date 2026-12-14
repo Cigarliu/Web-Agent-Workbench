@@ -1,4 +1,4 @@
-# Agent Workbench 0.11.0
+# Agent Workbench 0.12.0
 
 2026 年 12 月 14 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
 
@@ -19,6 +19,15 @@ sh tools/launcher.sh
 ```
 
 只开发界面可以在安装依赖后运行 `npm run dev`。只需要 SDK 可以运行 `npm run build:sdk`。启动器编译完成后，可用 `npm run bundle` 或 `npm run bundle:sdk` 生成独立压缩包。Windows 用户可使用构建出的 `start.cmd` 启动工作台。
+
+## 0.12.0 写入可靠性
+
+模型结束回答时，检查 `result.operationSummary.status`。若显示 `pending`，请先核对回执。场地编辑器示例会将核对结论放在原消息旁，刷新后仍可查看。
+
+- 写工具未确认的变更跨请求、刷新和对话保留。默认保护同一工具。扩展可用 `resourceKey` 协调不同工具对同一对象的变更，用 `idempotencyKey` 识别一次业务请求。不同资源仍可操作。
+- 装配写工具时新增只读 `mcp__wb__write_status`。模型可以按原编号核对本对话的操作。SDK 不根据用户文字安排工具调用。
+- 可信宿主可调用 `pendingOperations({scope:'workspace'})` 找到已删除对话留下的未决写入。删除对话不会撤销实际变更。
+- 从 0.11.0 升级时，保留浏览器、访问地址、端口和工作区标识，整套替换静态资源。保留原业务工具的版本与回执查询能力。配置了授权回调时，只有显式布尔值 `true` 放行。跨会话读取单笔记录需要显式工作区范围。细节见 [SDK 接入指南](docs/SDK.md#写入重试和展示)。
 
 ## 0.11.0 接入变化
 

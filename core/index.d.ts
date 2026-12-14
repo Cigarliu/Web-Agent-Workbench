@@ -119,6 +119,10 @@ export interface ToolOutcome extends ToolResult {
   state: WriteState | 'succeeded' | 'failed'
   /** State of the earlier operation when the retry's arguments do not match. */
   previousState?: WriteState
+  /** Present only when the unresolved operation belongs to this session. */
+  blockedByOperationId?: string
+  /** SDK receipt inspection is separate from application tool outcomes. */
+  internal?: boolean
   name: string
   operationId?: string
   runId: string
@@ -137,6 +141,9 @@ export type Operation = {
   /** null for standalone host tools. Older records may omit this property. */
   packageVersion?: string | null
   digest: string
+  updatedAt?: number
+  resourceDigest?: string
+  idempotencyDigest?: string
 } & (
   | { state: 'committed'; result: WriteSuccess }
   | { state: 'unknown' | 'not_committed'; result?: ToolResult }
@@ -168,6 +175,10 @@ export interface StructuredTool extends BaseTool<ToolContext> {
 export interface WriteTool extends BaseTool<WriteToolContext> {
   effect: 'write'
   structured?: boolean
+  /** Pure, stable key shared by related writes of this owner. Defaults to the tool. */
+  resourceKey?(args: Record<string, unknown>): string
+  /** Stable business request identifier. A committed key cannot be reused for a new request. */
+  idempotencyKey?(args: Record<string, unknown>): string
   /** Look up the receipt without performing the write again. */
   reconcile?(context: WriteToolContext): MaybePromise<Reconciliation>
   run(args: Record<string, unknown>, context: WriteToolContext): MaybePromise<WriteResult>
@@ -261,6 +272,16 @@ export type UserMessage = {
   intentId?: string
   inputIds?: Record<string, string>
 }
+export type OperationScope = { scope?: 'session' | 'workspace' }
+export interface OperationSummary {
+  status: 'none' | 'succeeded' | 'partial' | 'failed' | 'pending'
+  committed: number
+  notCommitted: number
+  pending: number
+  blocked: number
+  succeeded: number
+  failed: number
+}
 export type AssistantMessage = {
   role: 'assistant'
   runId?: string
@@ -268,6 +289,7 @@ export type AssistantMessage = {
   intentId?: string
   capabilityRevision?: number
   results?: ToolOutcome[]
+  operationSummary?: OperationSummary
   model: string
   parts: Part[]
   steps: Step[]
@@ -280,6 +302,7 @@ export type AssistantMessage = {
   compact: boolean
 }
 export type Result = AssistantMessage & {
+  operationSummary: OperationSummary
   runId: string
   sessionId: string
   intentId: string
@@ -383,11 +406,13 @@ export class AgentHost {
   listSkills(): Manifest['skills']
   refreshMCP(id: string): Promise<ServiceState>
   commit(): Promise<{ sessionId: string; durableRevision: number }>
-  operation(id: string): Promise<Operation | null>
-  /** Unknown writes from the current session only. */
-  pendingOperations(): Promise<Operation[]>
+  operation(id: string, options?: OperationScope): Promise<Operation | null>
+  /** Defaults to the current session. Explicit workspace scope includes deleted sessions. */
+  pendingOperations(options?: OperationScope): Promise<Operation[]>
   /** Ask the matching write tool for its receipt. Never calls its run method. */
-  reconcileOperation(id: string): Promise<Operation>
+  reconcileOperation(id: string, options?: OperationScope): Promise<Operation>
+  /** Forget settled receipts from deleted sessions only. Committed key digests survive. */
+  pruneOperations(): Promise<number>
   subscribe(fn: () => void): () => void
   revision(): number
   onEvent(fn: (event: AgentEvent) => void): () => void

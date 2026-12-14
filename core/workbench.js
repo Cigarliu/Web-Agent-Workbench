@@ -1,5 +1,6 @@
 import { createStorage, fresh, recover } from './storage.js'
 import { dispatchTool, interruptWrites, onNativeStep, onNativeEnd } from './effects.js'
+import { summarize } from './operations.js'
 import { describe, fingerprint, failure } from './capabilities.js'
 import { record } from './rpc.js'
 import { normalize, defaults } from './provider.js'
@@ -516,6 +517,7 @@ export class Workbench {
     if (msg) interruptWrites(this, job)
     if (msg) {
       msg.status = 'stopped'
+      msg.operationSummary = summarize(msg.results, job.verified)
       msg.error = reason || '已停止。已完成的文件操作会保留。'
       msg.elapsed = Date.now() - msg.started
     }
@@ -563,7 +565,16 @@ export class Workbench {
     t.messages.push(msg)
     // Retrying a failed first turn can resend the original user text and attachment references.
     if (this.scope.applicationId) t.historyEndpoint = profile.endpoint
-    const job = (this.run = { msg, writeIndex: 0, starts: [], waiters: [], pending: new Map() })
+    const job = (this.run = {
+      msg,
+      writeIndex: 0,
+      starts: [],
+      waiters: [],
+      pending: new Map(),
+      verified: new Map(),
+      retry: !!retry,
+      writes: Promise.resolve(),
+    })
     this.busy = true
     this.options.event({ type: 'run-started', runId: msg.runId, sessionId: t.id })
     this.emit()
@@ -601,6 +612,8 @@ export class Workbench {
       await this.reset()
     } finally {
       if (this.run === job) {
+        interruptWrites(this, job)
+        msg.operationSummary = summarize(msg.results, job.verified)
         this.run = null
         this.busy = false
         msg.elapsed = Date.now() - msg.started

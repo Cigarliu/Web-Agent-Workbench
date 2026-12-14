@@ -1,6 +1,6 @@
 {
   "name": "agent-workbench-web",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -34,6 +34,8 @@
     "test:agent-guest": "node tests/agent-guest.mjs",
     "test:live-shell": "node tests/live-shell.mjs",
     "test:release": "node tests/release.mjs",
+    "test:reliability": "node tests/reliability.mjs",
+    "test:soak": "node tests/soak.mjs",
     "test:regression": "node tests/regression.mjs"
   },
   "dependencies": {

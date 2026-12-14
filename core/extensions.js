@@ -43,6 +43,22 @@ function schemaGuard(schema) {
 }
 export function extensionTools(servers, resolve, custom = [], active, dispatch) {
   const tools = []
+  // This is a runtime capability, not an extra member of the application's extension.
+  if (custom.some((t) => t.effect === 'write')) {
+    const schema = {
+      type: 'object',
+      additionalProperties: false,
+      properties: { operationId: { type: 'string', minLength: 1, maxLength: 160 } },
+    }
+    const parse = schemaGuard(schema)
+    tools.push({
+      name: 'write_status',
+      description:
+        'Read-only. Omit operationId to list pending writes in this conversation. Supply the original operationId to verify one receipt without submitting the write. An unknown result is not a rejection. Waiting or resending cannot resolve it. If still unknown, report it for host verification. Do not repeat a committed change.',
+      inputSchema: schema,
+      call: (args) => dispatch(null, args, active(), parse),
+    })
+  }
   for (const m of servers.filter((s) => s.enabled))
     for (const spec of m.tools) {
       const slot = m.id + '__' + spec.name.toLowerCase().replace(/[^A-Za-z0-9_]/g, '_')
@@ -155,7 +171,7 @@ export async function connectMCP(server, key, kernel, lifetime) {
     import('@modelcontextprotocol/sdk/validation/cfworker'),
   ])
   const client = new Client(
-    { name: 'workbench', version: '0.11.0' },
+    { name: 'workbench', version: '0.12.0' },
     { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   )
   const life = new AbortController()

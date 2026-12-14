@@ -1,5 +1,6 @@
 // Public browser SDK. Neither this module nor the engine imports a UI framework.
 import { checkOperation } from './effects.js'
+import { workspaceScope } from './operations.js'
 import { Workbench } from './workbench.js'
 import { partition } from './storage.js'
 import { limits, normalize, discover, endpoint } from './provider.js'
@@ -419,15 +420,21 @@ export class AgentHost {
   async commit() {
     return this.#guard().commit()
   }
-  async operation(id) {
-    return (await this.#guard().store.operation(id)) ?? null
+  async operation(id, options) {
+    const w = this.#guard(),
+      session = w.t.id
+    const row = await w.store.operation(id)
+    return workspaceScope(options) || row?.sessionId === session ? (row ?? null) : null
   }
-  async pendingOperations() {
+  async pendingOperations(options) {
     const w = this.#guard()
-    return w.store.pendingOperations(w.t.id)
+    return w.store.pendingOperations(workspaceScope(options) ? undefined : w.t.id)
   }
-  async reconcileOperation(id) {
-    return this.#change((w) => checkOperation(w, id, this.#life.signal))
+  async reconcileOperation(id, options) {
+    return this.#change((w) => checkOperation(w, id, this.#life.signal, workspaceScope(options)))
+  }
+  async pruneOperations() {
+    return this.#change((w) => w.store.pruneOperations())
   }
   async refreshMCP(id) {
     return this.#change(async (w) => {
@@ -629,6 +636,8 @@ export class AgentHost {
       user = w.t.messages.at(-2)
     if (!['stopped', 'error', 'interrupted'].includes(last?.status) || user?.role !== 'user' || last.compact)
       throw Error('当前没有可重试的消息。')
+    if (last.sessionId && last.sessionId !== w.t.id)
+      throw failure('REPLAY_MISMATCH', '此请求来自另一条对话的快照，请先核对原对话的执行结果。')
     return this.#turn(w, false, user)
   }
   async #turn(w, compact, retry) {

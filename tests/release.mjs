@@ -33,6 +33,7 @@ for (const suite of [
   'terminal-durability',
   'first-contact',
   'infrastructure',
+  'reliability',
   'consumers',
   'regression',
   'browser',

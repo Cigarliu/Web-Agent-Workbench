@@ -191,7 +191,7 @@ func main() {
 	}
 	addr = ln.Addr().String()
 	home := "http://" + addr + "/"
-	fmt.Printf("Agent Workbench 0.11.0   %s\nKeep this window open. Ctrl+C to close.\n", home)
+	fmt.Printf("Agent Workbench 0.12.0   %s\nKeep this window open. Ctrl+C to close.\n", home)
 	if *open {
 		var cmd *exec.Cmd
 		switch runtime.GOOS {

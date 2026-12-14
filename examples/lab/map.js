@@ -157,6 +157,7 @@ const ext = {
       name: 'edit_place',
       description: '新增和修改需要完整坐标、名称和 revision。修改还需 id。删除只传 action、id 和 revision。',
       effect: 'write',
+      resourceKey: (op) => op.action === 'create' ? 'name/' + op.name.trim() : 'point/' + op.id,
       inputSchema: {
         type: 'object',
         additionalProperties: false,

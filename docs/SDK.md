@@ -1,4 +1,4 @@
-# Agent Workbench SDK 0.11.0
+# Agent Workbench SDK 0.12.0
 
 浏览器内的 Agent 运行环境，2026 年 12 月 14 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
 
@@ -137,6 +137,7 @@ export function inventory(store: Store): Extension {
         type: 'object', properties: { name: { type: 'string', minLength: 1 } },
         required: ['name'], additionalProperties: false
       },
+      resourceKey: args => 'item/' + String(args.name).trim(),
       authorize: (args, ctx) => store.canWrite(args, ctx),
       async run(args, ctx) {
         ctx.assertActive()
@@ -148,10 +149,11 @@ export function inventory(store: Store): Extension {
   }
 }
 
-// 打开原会话、挂载对应版本的工具后，在空闲时逐笔查询。
+// 可信宿主挂载对应版本的工具后，可在空闲时核对整个工作区。
 export async function checkWrites(agent: AgentHost) {
-  for (const pending of await agent.pendingOperations()) {
-    const row = await agent.reconcileOperation(pending.operationId)
+  const scope = { scope: 'workspace' } as const
+  for (const pending of await agent.pendingOperations(scope)) {
+    const row = await agent.reconcileOperation(pending.operationId, scope)
     console.log(row.operationId, row.state)
   }
 }
@@ -162,6 +164,42 @@ export async function checkWrites(agent: AgentHost) {
 3. `retry()` 沿用用户意图标识，按写入顺序、包与版本、工具名和规范化参数校验回放。已提交时复用回执，确认未提交时才允许再次执行。参数不匹配时以 `REPLAY_MISMATCH` 拒绝，`previousState` 表示之前的操作状态。重新 `send()` 产生新意图。取消和撤权不能证明外部变更已回滚。Shell、普通远程 MCP、模型改变写入顺序或换会话重新表达意图均不自动获得跨系统去重保证。
 4. 受控结果的 modelContent 进入模型上下文。receipt、uiData 和 artifactRef 留给宿主，可在 Result.results 或 tool-result 读取。使用文件引用承载大数据。模型文案、工具结果、业务提交、图表呈现、持久化完成彼此独立。只有界面确实渲染后才返回 confirmReport 成功。未接入渲染器时返回 published。
 5. 快照清单包含工具描述、版本、Skill 资源、MCP 和提示词的摘要。差异会触发 capability-drift 和 CAPABILITY_DRIFT。审核后可用 `restoreSnapshot(id,{allowCapabilityChanges:true})` 采用当前能力。恢复对话不会回滚业务数据库。恢复后重读当前业务版本。旧引擎的快照仅支持 sessionOnly。
+
+### 写入范围与业务幂等
+
+| 扩展提供的字段 | 生效范围 | 建议 |
+| --- | --- | --- |
+| `effect: 'write'` | 同一分区内的同一扩展和工具 | 只要有一笔未核实的写入，后续同工具写入就要先核实。其他工具照常可用 |
+| `resourceKey(args)` | 同一扩展下拥有相同资源键的写工具 | 编辑、删除同一对象时都返回相同的稳定对象 ID。不同对象可以独立变更。旧记录没有资源键时按同一工具保守处理 |
+| `idempotencyKey(args)` | 同一扩展同一工具的一次业务请求 | 使用宿主已登记且可验证的请求编号。相同编号已提交时，同会话同参数可复用原回执。更换参数、工具版本或会话不能以该编号再次写入 |
+
+两个键函数都是同步纯函数，返回非空字符串，上限 1024 个 UTF-16 码元。键索引使用带作用域的 SHA-256 摘要。勿在参数中传入凭据。只有业务确实具备稳定请求编号时才配置幂等键。不要把商品 ID 当作每次采购的请求编号，避免两次合法采购被合并。保留同一键规则的工具应使用稳定标识。业务语义变化时更新版本，升级前先清理未决事务。
+
+未声明幂等键时，成功后的全新 `send()` 可以再次执行相同操作。用户说“再试一次”不会自动继承前一轮的意图。若使用 `retry()`，SDK 核对原请求已持久化的写入序列，跳过未派发形成的编号空洞。快照副本不能直接重放原会话的失败请求。
+
+若提供 `authorize`，只接受布尔值 `true`。字符串、对象、数字和异常均不放行。授权异常中符合 `^[A-Z][A-Z0-9_]{1,63}$` 的 `code` 作为公开错误码保留，请只使用不含敏感信息的稳定枚举。回执查询只调用 `reconcile`，宿主须在该回调内验证读取权限。未查到记录只有在业务端能权威证明没有提交、后续也不会迟到提交时才可返回 `not_committed`。互相矛盾的回执保留未决状态。
+
+### 对话结束与操作结果
+
+`send()`、`retry()`、`settled.message` 和 `TurnError.messageRecord` 均有 `operationSummary`。原 `status` 只表示对话进程状态。界面可独立展示业务操作摘要，无需从模型文字推断是否成功。
+
+| operationSummary.status | 意义 |
+| --- | --- |
+| `none` | 没有可汇总的宿主操作 |
+| `succeeded` | 本轮统计的宿主操作全部成功 |
+| `partial` | 成功与未完成的操作同时存在 |
+| `failed` | 存在失败，且没有成功项 |
+| `pending` | 涉及未确认写入，优先提示核对 |
+
+`committed` 按本轮不同的已提交操作编号计数，包含复用的回执。`notCommitted` 统计确认未写入或派发前被拦截的尝试，`blocked` 统计因未决写入被拦的次数。`pending` 统计本轮涉及的未决记录，其他会话的不可见阻塞合并提示。`succeeded` 与 `failed` 统计读工具成功和失败，核对失败也计入失败。成功的只读核对不增加提交次数。摘要以本轮结束为准，后续核对在原消息旁展示新结论。原始 `results` 留作审计，不改写历史。该摘要不覆盖来宾命令和外部 MCP。
+
+### Agent 与宿主如何核对
+
+存在写工具时，运行时保留 `write_status` 名称，注册 `mcp__wb__write_status`。无写工具的应用不增加此项。模型可用空对象列出本会话未决的编号，再用 `{operationId}` 只读核实。模型看不到其他会话的编号、完整回执、界面数据或核对异常原文。无法确认时 `recovery` 携带 `retryable: false`、`waitingHelps: false`、`canReconcile` 和 `nextAction`。收到 `ask_host` 应说明需要宿主核实。调用时机由 Agent 决定。
+
+对于可信的上层宿主，`operation(id)`、`pendingOperations()`、`reconcileOperation(id)` 默认仅处理当前会话。最后一个参数显式传 `{scope:'workspace'}` 可管理同一用户及工作区内其他会话的写入，包括删除对话后留下的记录。核对回调使用原始会话、轮次、工具调用和操作编号。禁止把整个工作区查询结果直接放进模型上下文。
+
+删除会话不会取消已派发的变更。可信宿主在确认不再需要已删除对话的历史回执时，可空闲调用 `await agent.pruneOperations()`，返回移除条数。未决操作、未删除会话的记录和已成功的业务键摘要始终保留。浏览器清除站点数据或用户改用其他设备时，必须依赖业务端的事务幂等保障。
 
 ### 失败后如何处理
 
@@ -175,13 +213,16 @@ export async function checkWrites(agent: AgentHost) {
 | 同上 | `OPERATION_NOT_FOUND`、`CAPABILITY_DRIFT` | 对账时检查是否打开了原会话，是否挂载了相同扩展及工具版本 |
 | `ToolOutcome.code` | `INVALID_ARGUMENTS`、`FORBIDDEN` | 参数未通过校验或宿主未授权，工具未执行 |
 | 同上 | `INVALID_RESULT`、`MISSING_RECEIPT` | 检查工具返回格式。若写入状态未知，先核对业务回执 |
-| 同上 | `UNCONFIRMED`、`REPLAY_MISMATCH`、`PENDING_WRITE` | 已派发写入被取消、无法确认或重试冲突时，先查原记录。本轮后续写入可能被拦下，避免改变写入顺序 |
+| 同上 | `UNCONFIRMED`、`REPLAY_MISMATCH`、`PENDING_WRITE` | 核对原操作。重放冲突会暂停同轮后续写入，未决写入只阻止关联的操作 |
+| 同上 | `INVALID_WRITE_KEY`、`AUTHORIZATION_FAILED`、`SAVE_FAILED` | 确认键函数、授权回调或本地存储，本次未派发 |
+| 同上 | `RECEIPT_SAVE_FAILED`、`CHECK_FAILED` | 回执保存或查询失败，检查宿主及本地存储后重新核对 |
+| 同上 | `IDEMPOTENCY_CONFLICT`、`ALREADY_COMMITTED` | 该业务键已有成功记录，核对原请求，不自动更换键重发 |
 
 同一个请求中，扩展如果已经确认本次操作没有落库，应返回 `{ok:false, code, modelContent}`，并在 modelContent 中说明失败原因。这样模型可以继续修正输入。如果操作可能已经落库而回包丢失，扩展可以按原操作编号只读核验。核验仍无结论时才抛出异常并保留待核对记录。不要把所有服务端错误都当作拒绝，也不要把普通参数错误伪装成连接中断。
 
-收到 `PENDING_WRITE` 时，后续写入已在派发前被阻止。它说明本轮有未解决的写入或回放冲突。读取业务状态、延时和重复提交都不能证明原操作是否成功。请让用户能在本轮结束后核对原编号，再依据确认结果决定下一步。扩展验收至少要覆盖同轮无效后修正、成功但回包丢失、确认未写入但回包丢失、原回包及查询同时失败四条路径。
+收到 `PENDING_WRITE` 时，本次尝试没有派发，之前的关联操作仍未确认。同会话事件中的 `blockedByOperationId` 指向该操作。即使工作区显示空闲，延时和刷新都不能证明原操作是否成功。请让用户能在本轮结束后核对原编号，再依据确认结果决定下一步。
 
-手动对账只处理当前会话。若记录已确定，直接返回已存状态。工具没有提供 `reconcile` 时，未知记录保持原状。错误码也可能来自宿主，请为未识别的代码保留通用提示。
+若记录已确定，直接返回已存状态。工具没有提供 `reconcile` 时，未知记录保持原状。错误码也可能来自宿主，请为未识别的代码保留通用提示。
 
 ## 来宾权限
 
@@ -457,8 +498,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.11.0/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.11.0/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
-2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.11.0/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.0/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.0/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.0/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
 
@@ -477,5 +518,5 @@ Cross-Origin-Embedder-Policy: require-corp
 1. 用稳定的 applicationId、userId 和 workspaceId 绑定当前业务空间。旧版只传 applicationId 的调用沿用原分区。将已有应用移到新 workspaceId 会建立独立的会话分区，宿主须先确认旧记录属于该业务库。Web Locks 是必需能力。接入时先查看 environmentIssues()。
 2. 对静态扩展使用 options.extensions。依赖顺序由 SDK 决定，动态 mount 仅能依赖已挂载的包。工具名使用 1 至 55 个小写英文字母、下划线或数字。使用者无需手动等待 AgentC 或 Linux 启动。
 3. 普通读取结果直接送给模型。带界面私有数据时显式声明 structured 并将公开部分放入 modelContent。普通读取不会递归识别业务自定义的敏感字段。模型可见值须能用 JSON 表达。原生层拒绝非对象或破损 JSON 时，宿主会收到带 INVALID_ARGUMENTS 的结果，modelContent 保存原生错误文本。未启用的工具、其他原生外壳命令等仍需查看 steps。
-4. 写工具成功返回非空 receipt，只有确知未提交才返回 ok 为 false。连接断开后结果存疑时抛错并实现 reconcile。pendingOperations 仅列出当前会话的未决操作。未获权威结果前向用户展示待核对，避免引导用户重复发送。按相同意图重试已提交的操作直接取回执，单独发消息会产生新的意图。更换工具或包的业务含义时更新版本号。
+4. 写工具成功返回非空 receipt，只有确知未提交才返回 ok 为 false。连接断开后结果存疑时抛错并实现 reconcile。pendingOperations 默认仅列出当前会话的未决操作。未获权威结果前向用户展示待核对，避免引导用户重复发送。按相同意图重试已提交的操作直接取回执，单独发消息会产生新的意图。更换工具或包的业务含义时更新版本号。
 5. 对话作为整体正常结束与其中的业务操作成功是两项判断。界面需要检查 results 和 steps。使用 isTurnError 读取失败轮的 messageRecord，使用 isAgentError 处理带 code 的错误。二者分别判断。首次发送失败后，具名应用向其他模型服务重发原消息也必须获得用户确认。

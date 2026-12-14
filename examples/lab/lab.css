@@ -406,3 +406,23 @@ aside p {
     margin-bottom: 12px;
   }
 }
+
+#transcript .verdict, #receipts {
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff5df;
+  color: #7e4611;
+  overflow-wrap: anywhere;
+}
+#transcript .verdict.confirmed {
+  color: #055c50;
+  background: #e8f6f2;
+}
+#receipts {
+  max-height: 22vh;
+  overflow: auto;
+}
+#receipts p {
+  margin: 4px 0;
+}
