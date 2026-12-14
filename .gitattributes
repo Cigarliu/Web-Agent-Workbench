@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.wasm binary
+*.tgz binary
+*.erofs binary
+public/runtime/agentc binary
+*.patch -text
+notices/** -whitespace
+*.patch -whitespace

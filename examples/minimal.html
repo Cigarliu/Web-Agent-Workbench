@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Workbench · 原生 HTML 示例</title>
+<style>
+:root{font:16px/1.65 system-ui,sans-serif;color-scheme:light dark}
+body{max-width:44rem;margin:6vh auto;padding:0 1em}
+h1{font-size:1.65rem;letter-spacing:-.04em} small,summary{opacity:.8}summary{cursor:pointer}
+select,input,button,textarea{font:inherit;padding:.42em .75em;border:1px solid GrayText;border-radius:9px;background:Canvas;color:CanvasText;max-width:100%;box-sizing:border-box}
+select,input:not([type=file]):not([type=checkbox]),textarea{width:100%}button{cursor:pointer}button:disabled{opacity:.5}
+button[type=submit]{background:Highlight;color:HighlightText;border-color:Highlight}
+a{color:LinkText}form,details{margin-block:1rem}output,pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+pre{border-inline-start:3px solid GrayText;padding-inline-start:1em}#feed{max-height:42vh;overflow:auto}
+div{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}label{display:block;margin:.7em 0}
+</style>
+<small>Agent Workbench SDK · 纯 JavaScript</small>
+<nav><a href="lab/data.html">数据小站</a>　<a href="lab/map.html">场地编辑器</a></nav>
+<h1>同一份工作区，另一种界面</h1>
+<small>助手与终端共用同一 Alpine 账户，可读本次对话的附件并改写工作区。请勿执行不可信脚本。</small>
+<details id="config">
+<summary>连接模型</summary>
+<form id="settings">
+<label>OpenAI 兼容地址<input id="endpoint" type="url" required></label>
+<label>模型 ID<input id="model" required></label>
+<label>密钥（仅在当前页面生效）<input id="key" type="password" autocomplete="off"></label>
+<button type="submit">保存模型配置</button>
+</form>
+</details>
+<section id="feed" aria-label="对话"></section>
+<div id="attached"></div>
+<form id="ask">
+<textarea id="message" rows="3" placeholder="输入问题，或添加一份文件…" aria-label="消息"></textarea>
+<div><input id="files" type="file" multiple aria-label="附件"><button id="send" type="submit" disabled>发送</button><button id="stop" type="button" disabled>停止</button></div>
+</form>
+<div><button id="quickjs" disabled>运行 QuickJS 示例</button><button id="tinycc" disabled>运行 TinyCC 示例</button><button id="fresh" disabled>新对话</button></div>
+<output id="status" aria-live="polite">正在打开工作台…</output>
+<div id="output"></div>
+<details id="checkpoints">
+<summary>环境快照</summary>
+<small>快照可能含敏感数据，仅保存在本浏览器。恢复时会结束当前进程并打开独立的离线副本。</small>
+<label>快照名称<input id="snapshot-name" placeholder="留空使用对话标题" maxlength="64"></label>
+<button id="capture" disabled>保存快照</button>
+<label>已保存的快照<select id="snapshots" disabled></select></label>
+<label><input type="checkbox" id="session-only" disabled> 仅恢复对话和文件，重新启动 Linux</label>
+<div><button id="restore" disabled>恢复为副本</button><button id="forget" disabled>删除快照</button></div>
+<p id="snapshot-status" role="status"></p>
+</details>
+<details id="routing">
+<summary>试用只读网址映射</summary>
+<small>本页面提供一条演示记录，无需外网。启用或移除映射将重启 Linux，当前终端会结束。</small>
+<div><button id="mapping" disabled>从 Linux 读取网页数据</button><button id="unmap" disabled>移除映射</button></div>
+<pre id="route-result"></pre>
+</details>
+<script type="module" src="./minimal.js"></script>
+</html>

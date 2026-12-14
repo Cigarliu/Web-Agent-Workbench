@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>数据小站 · Agent Workbench</title
+  ><link rel="stylesheet" href="lab.css" />
+  <header>
+    <a href="../minimal.html"><img src="../mark.svg" alt="" />原生 HTML</a>
+    <nav><a aria-current="page" href="data.html">数据小站</a><a href="map.html">场地编辑器</a></nav>
+  </header>
+  <main>
+    <article>
+      <p class="kicker">本地计算 · Alpine / QuickJS</p>
+      <h1>这组数据怎么变了？</h1>
+      <p>粘贴两列数据，每行一个名称和数值，以逗号分隔，数值须为非负数。数据只在当前标签页暂存。</p>
+      <label for="csv">原始数据 <small id="origin">演示数据 · 每日订单数</small></label>
+      <textarea id="csv" rows="7" spellcheck="false">
+周一,84
+周二,126
+周三,97
+周四,168
+周五,192
+周六,132
+周日,104</textarea>
+      <label style="display: flex; gap: 8px; align-items: center; margin: 0 0 10px"
+        ><input
+          id="header"
+          style="appearance: auto; width: 16px; margin: 0"
+          type="checkbox"
+        />忽略第一行表头</label
+      >
+      <div class="row">
+        <label class="button file">打开文件<input type="file" id="file" /></label
+        ><button id="run" class="primary" disabled>计算并绘图</button>
+      </div>
+      <output id="feedback" role="status"></output>
+      <div id="summary" hidden>
+        <div class="metrics">
+          <section>合计<b id="sum"></b></section>
+          <section>平均<b id="avg"></b></section>
+          <section>最高<b id="peak"></b></section>
+        </div>
+        <div id="bars" aria-label="数值分布"></div>
+      </div>
+    </article>
+    <aside id="assistant"></aside>
+  </main>
+  <script src="data.js" type="module"></script>
+</html>

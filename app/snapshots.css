@@ -1,0 +1,95 @@
+.snapshots.fields {
+  gap: 12px;
+}
+.snapshots .snapshotForm,
+.snapshotItem,
+.snapshotButtons,
+.snapshotCaption,
+.snapshotStatus,
+.snapshotEmpty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.snapshots .snapshotForm {
+  flex-direction: row;
+  min-height: auto;
+}
+.snapshotForm input {
+  min-width: 0;
+  flex: 1;
+  margin: 0 !important;
+}
+.snapshotForm button {
+  font-size: 13px;
+}
+.snapshotCaption {
+  margin-top: 6px;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+.snapshotCaption b {
+  font-size: 13px;
+  color: var(--ink);
+}
+.snapshotSummary {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.snapshotSummary strong {
+  font-size: 14px;
+}
+.snapshotSummary small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.snapshotItem {
+  border-top: 1px solid var(--hair);
+  padding-top: 12px;
+  gap: 3px;
+}
+.snapshotEmpty {
+  background: var(--surface);
+  color: var(--muted);
+  justify-content: center;
+  padding: 22px 8px;
+  border-radius: 10px;
+}
+.snapshotButtons {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.snapshots button.removeSnapshot,
+.snapshots button.removeSnapshot:not(:disabled):hover {
+  background: #ba4331;
+  color: white;
+}
+.snapshotStatus {
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.snapshotStatus svg {
+  animation: snapspin 1s linear infinite;
+}
+@keyframes snapspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 420px) {
+  .snapshots .snapshotForm {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .snapshotItem .secondary svg {
+    display: none;
+  }
+}

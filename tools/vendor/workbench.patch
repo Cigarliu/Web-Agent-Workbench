@@ -1,0 +1,110 @@
+--- a/js/core/memfs.ts
++++ b/js/core/memfs.ts
+@@ -82,6 +82,29 @@
+ 		if (tree) this.#fill("", tree);
+ 	}
+ 
++	/** Workbench: save host data at the same point as the kernel's 9p fids.
++	 * Keep inode numbers, links and times. Never serialize callbacks or spare bytes. */
++	exportTree(): { root: MemNode; next: number } {
++		const copy = (n: MemNode): MemNode => {
++			if (n.dynamic) throw new Error("Cannot checkpoint a computed file");
++			const result = { ...n };
++			if (n.data) result.data = n.data.slice(0, n.size ?? n.data.length);
++			if (n.children) result.children = new Map(Array.from(n.children, ([key, val]) => [key, copy(val)]));
++			return result;
++		};
++		return { root: copy(this.#root), next: this.#nextIno };
++	}
++
++	/** Take ownership of a private, locally stored exportTree() result. */
++	static fromTree(tree: { root: MemNode; next: number }): MemoryFs {
++		if (tree?.root?.type !== "dir" || !(tree.root.children instanceof Map) || !Number.isSafeInteger(tree.next) || tree.next < 2)
++			throw new Error("Invalid MemoryFs checkpoint");
++		const fs = new MemoryFs();
++		fs.#root = tree.root;
++		fs.#nextIno = tree.next;
++		return fs;
++	}
++
+ 	#fill(dir: string, tree: FsTree): void {
+ 		for (const [name, v] of Object.entries(tree)) {
+ 			const path = `${dir}/${name}`;
+--- a/js/core/devices.ts
++++ b/js/core/devices.ts
+@@ -104,9 +104,12 @@
+ 
+ /** The network device: a NetStack over a backend. */
+ export interface NetSpec extends SpecCommon {
++	/** Workbench: host fetch handlers for this web worker only. */
++	webFetch?: { port: MessagePort; names: string[] };
+ 	kind: "net";
+ 	backend:
+ 		| { kind: "direct" }
++		| { kind: "fetch" }
+ 		| {
+ 			kind: "wisp"; servers: string | string[]; headers?: Record<string, string>;
+ 			/** Plain HTTP to these host names is answered with fetch() from these base URLs (net-fetch.ts fetchRoutes()). */
+@@ -272,15 +275,44 @@
+ }
+ 
+ /** Build the network device of a spec; `tunnel` is the spec's `tailscale` (or a worker's RemoteTunnel), built by the caller. */
++// Workbench: the owner responds over a private port. Unkernel still handles
++// guest DNS, HTTP parsing, ordering and backpressure via fetchRoutes().
++function hostRoutes({ port, names }: NonNullable<NetSpec["webFetch"]>) {
++	let seq = 0;
++	const pending = new Map<number, (r: Response) => void>();
++	port.onmessage = ({ data }) => {
++		const done = pending.get(data.id);
++		if (!done) { void data.body?.cancel().catch(() => {}); return; }
++		try { done(new Response(data.body, { status: data.status, headers: data.headers })); }
++		catch { done(new Response(null, { status: 502 })); }
++	};
++	return Object.fromEntries(names.map((name) => [name, (req: Request) => new Promise<Response>((resolve, reject) => {
++		const id = ++seq;
++		const abort = () => {
++			pending.delete(id);
++			port.postMessage({ id, abort: true });
++			reject(req.signal.reason);
++		};
++		if (req.signal.aborted) return abort();
++		req.signal.addEventListener("abort", abort, { once: true });
++		pending.set(id, (r) => {
++			pending.delete(id);
++			req.signal.removeEventListener("abort", abort);
++			resolve(r);
++		});
++		port.postMessage({ id, name, url: req.url, method: req.method, headers: Array.from(req.headers) });
++	})]));
++}
++
+ export function buildNet(spec: NetSpec, registry: DeviceRegistry | undefined, ctx: Omit<DeviceContext, "index">, tunnel?: NetTunnel): NetStack | undefined {
+ 	checkVersion(spec, "net");
+ 	const make = registry?.backends[spec.backend.kind] as ((s: NetBackendSpec, c: DeviceContext) => NetBackend) | undefined;
+ 	try {
+-		if (!make) throw new BootError("support", `network backend "${spec.backend.kind}" is not available on this platform`);
++		if (!make && spec.backend.kind !== "fetch") throw new BootError("support", `network backend "${spec.backend.kind}" is not available on this platform`);
+ 		if (spec.tailscale && !tunnel) throw new BootError("support", "net.tailscale: this platform cannot load the Tailscale client (Platform.tailscale)");
+-		const inner = make(spec.backend, { ...ctx, index: 0 });
+-		const routes = spec.backend.kind === "wisp" ? spec.backend.routes : undefined;
+-		const backend = routes && Object.keys(routes).length ? fetchRoutes(inner, routes, { log: ctx.log }) : inner;
++		const inner = make?.(spec.backend, { ...ctx, index: 0 });
++		const routes = spec.webFetch ? hostRoutes(spec.webFetch) : spec.backend.kind === "wisp" ? spec.backend.routes : undefined;
++		const backend = routes || !inner ? fetchRoutes(inner, routes ?? {}, { log: ctx.log }) : inner;
+ 		return new NetStack({ backend, tunnel, hostLoopback: spec.hostLoopback, mtu: spec.mtu, mac: spec.mac, log: ctx.log });
+ 	} catch (e) {
+ 		if (!spec.optional) throw e;
+--- a/js/web/worker.ts
++++ b/js/web/worker.ts
+@@ -32,7 +32,10 @@
+ 	w.addEventListener("message", revoke, { once: true });
+ 	w.addEventListener("error", revoke, { once: true });
+ 	return {
+-		post: (msg, transfer) => w.postMessage(msg, transfer ?? []),
++		post: (msg, transfer) => {
++			const port = msg.t === "boot" && msg.spec.net?.webFetch?.port;
++			w.postMessage(msg, port ? [...(transfer ?? []), port] : transfer ?? []);
++		},
+ 		listen(h) {
+ 			w.addEventListener("message", (e) => h.message(e.data));
+ 			w.addEventListener("messageerror", () => h.error(new Error("a message from the kernel worker could not be read (structured clone failed)")));

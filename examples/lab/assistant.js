@@ -1,0 +1,302 @@
+import { createAgent } from '../sdk/index.js'
+export const $ = (id) => document.getElementById(id)
+export function report(text, bad = false) {
+  $('feedback').textContent = text
+  $('feedback').classList.toggle('error', bad)
+}
+// A simple app can pass just its application ID. Stateful apps supply the
+// workspace and user IDs that identify the same data in their own backend.
+export async function assistant(scope, extension, hint, offlineAction = '使用页面上的本地功能。') {
+  $('assistant').innerHTML = `
+  <div class="title"><h2>工作区助手</h2><button id="toggle" disabled>卸载扩展</button></div>
+  <div id="catalog" aria-live="polite">打开工作区…</div><p id="hint"></p>
+  <details id="settings"><summary id="summaryModel">连接模型</summary>
+  <output role="status" id="modelHelp" class="error"></output><form id="model"><label>API 地址<input type="url" required id="api"></label>
+  <label>模型 ID<input required id="modelId" placeholder="与服务端名称一致"></label>
+  <label>密钥（仅本页）<input autocomplete="off" type="password" id="secret"></label>
+  <button>保存设置</button></form></details>
+  <div id="history" hidden><label>切换对话<select id="conversation"></select></label></div>
+  <div id="transcript" role="log"></div>
+  <div id="pending" aria-live="polite" hidden>
+    <p id="pendingHint"></p><div id="receipts"></div>
+  </div>
+  <form id="chat"><textarea id="question" aria-label="消息" placeholder="告诉助手你想做什么…" rows="3" required></textarea>
+  <div class="row"><button id="new" type="button">新对话</button><button id="stop" type="button" hidden>停止</button>
+  <button id="send" class="primary" disabled>发送</button></div></form><output id="status" role="status"></output>`
+  $('hint').textContent = hint
+  let a, binding
+  try {
+    a = await createAgent(typeof scope === 'string' ? { applicationId: scope } : scope)
+    binding = await a.mount(extension)
+  } catch (e) {
+    if (a) await a.dispose()
+    $('catalog').textContent =
+      e.code === 'WORKSPACE_BUSY' ? '同一工作区在另一页使用中。关闭该页后重新连接。' : e.message
+    $('catalog').setAttribute('role', 'alert')
+    const retry = document.createElement('button')
+    retry.textContent = '重新连接'
+    retry.onclick = () => location.reload()
+    $('assistant').replaceChildren($('catalog'), retry)
+    throw e
+  }
+  function catalog() {
+    const c = a.capabilities()
+    $('toggle').textContent = binding ? '卸载扩展' : '加载扩展'
+    $('catalog').textContent =
+      (binding
+        ? c.tools.length + ' 个宿主工具 · ' + c.skills.length + ' 项技能'
+        : '扩展已卸载 · 仅通用能力') +
+      ' · 版本 ' +
+      c.revision
+  }
+  function show() {
+    const { session, sessions } = a.getState(),
+      p = a.modelConfig()
+    const others = sessions.filter((s) => s.id !== session.id)
+    $('history').hidden = !others.length
+    $('conversation').replaceChildren(...[session, ...others].map((s) => new Option(s.title, s.id)))
+    $('api').value = p.endpoint
+    $('modelId').value = p.model
+    $('summaryModel').textContent = p.model ? '模型设置 · ' + p.model : '连接模型'
+    $('question').value = session.draft
+    showMessages(session.messages)
+    catalog()
+  }
+  const reason = new Map(
+    Object.entries({
+      INVALID_ARGUMENTS: '提供的信息有误，需要更正后再试。',
+      FORBIDDEN: '本次操作未获授权。',
+      REPLAY_MISMATCH: '操作和上次不同，请先核对原结果。',
+      PENDING_WRITE: '上一笔写入仍需核对，后续更改已暂停。',
+      INVALID_RESULT: '工具未返回可用的结果。',
+      REVOKED: '操作权限已撤销。',
+    }),
+  )
+  function content(m) {
+    if (m.role === 'user') return m.text
+    const text = m.parts
+      .filter((p) => p.kind === 'text')
+      .map((p) => p.text)
+      .join('\n')
+    const stopped = m.status === 'stopped' ? '已停止' : m.status === 'interrupted' ? '本轮已中断' : m.error
+    return [text, stopped].filter(Boolean).join('\n')
+  }
+  function showMessages(messages) {
+    const feed = $('transcript')
+    feed.replaceChildren()
+    for (const m of messages) {
+      const row = document.createElement('p')
+      row.className = m.role
+      row.textContent = content(m)
+      if (row.textContent) feed.append(row)
+      // Past receipts are records of individual attempts. Current unknowns have a separate live panel.
+      const errors = (m.results || []).filter((x) => !x.ok && x.state !== 'unknown')
+      if (!errors.length) continue
+      const details = document.createElement('details')
+      details.className = 'issues'
+      const summary = document.createElement('summary')
+      summary.textContent =
+        errors.length === 1
+          ? reason.get(errors[0].code) || '查看未完成的操作'
+          : errors.length + ' 项操作未完成'
+      details.append(summary)
+      for (const item of errors) {
+        const line = document.createElement('p')
+        line.textContent = [reason.get(item.code), item.name, item.code].filter(Boolean).join(' · ')
+        details.append(line)
+      }
+      feed.append(details)
+    }
+    feed.scrollTop = feed.scrollHeight
+  }
+  let live, frame
+  function stream(e) {
+    const feed = $('transcript')
+    if (e.type === 'run-started') {
+      const messages = a.getState().session.messages
+      showMessages(messages.slice(0, -1))
+      const row = document.createElement('p')
+      row.className = 'assistant'
+      row.textContent = '正在处理…'
+      feed.append(row)
+      feed.scrollTop = feed.scrollHeight
+      live = { row, runId: e.runId }
+      return
+    }
+    if (!live || live.runId !== e.runId) return
+    if (e.type === 'settled') {
+      if (frame) cancelAnimationFrame(frame)
+      live = frame = null
+      return
+    }
+    if (frame || e.type !== 'agent' || !['message_update', 'message_reset'].includes(e.event.type)) return
+    if (e.event.type === 'message_update' && e.event.delta?.type !== 'text') return
+    frame = requestAnimationFrame(() => {
+      frame = null
+      if (!live || !live.row.isConnected) return
+      const m = a.getState().session.messages.at(-1)
+      if (m?.runId !== live.runId) return
+      const follow = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 36
+      live.row.textContent = content(m) || '正在处理…'
+      if (follow) feed.scrollTop = feed.scrollHeight
+    })
+  }
+  function status(text, bad = false) {
+    $('status').textContent = text
+    $('status').classList.toggle('error', bad)
+  }
+  let pendingRead = 0,
+    refreshWhenReady = false
+  async function refreshPending() {
+    const read = ++pendingRead
+    // A stopped send can settle while the guest is still shutting down.
+    // The operation store is only available from a ready host.
+    refreshWhenReady = a.getState().phase !== 'ready'
+    if (refreshWhenReady) return
+    try {
+      const pending = await a.pendingOperations()
+      if (read !== pendingRead) return
+      $('pending').hidden = pending.length === 0
+      $('pendingHint').textContent = binding
+        ? '以下写入尚未确认。核对只查询回执，不会重发。'
+        : '有写入尚未确认。请重新加载扩展后核对回执。'
+      $('receipts').replaceChildren()
+      for (const op of pending) {
+        const row = document.createElement('p')
+        const ref = document.createElement('small')
+        ref.textContent = op.name + ' · ' + op.operationId
+        const button = document.createElement('button')
+        button.textContent = '核对回执'
+        button.onclick = async () => {
+          button.disabled = true
+          status('正在核对…')
+          try {
+            const checked = await a.reconcileOperation(op.operationId)
+            if (checked.state === 'committed') status('已核对，业务已提交。')
+            else if (checked.state === 'not_committed') status('已核对，业务未提交。')
+            else status('仍无法确认，请检查工作区后再核对。', true)
+          } catch (e) {
+            status(e.message, true)
+          } finally {
+            await refreshPending()
+          }
+        }
+        row.append(ref, document.createElement('br'), button)
+        $('receipts').append(row)
+      }
+      buttons()
+    } catch (e) {
+      if (read === pendingRead) status('无法读取待核对的写入。' + e.message, true)
+    }
+  }
+  function bind(id, fn, event = 'click') {
+    $(id).addEventListener(event, async (e) => {
+      e.preventDefault()
+      status('')
+      try {
+        await fn()
+      } catch (err) {
+        status(err.message, true)
+      }
+    })
+  }
+  bind('toggle', async () => {
+    if (binding) {
+      await binding.dispose()
+      binding = null
+    } else binding = await a.mount(extension)
+    catalog()
+    await refreshPending()
+  })
+  bind(
+    'model',
+    async () => {
+      const profile = {
+        ...a.modelConfig(),
+        model: $('modelId').value.trim(),
+        endpoint: $('api').value.trim(),
+        key: $('secret').value,
+      }
+      const transfer = a.historyTransfer(profile)
+      if (
+        transfer.requiresApproval &&
+        !confirm(
+          '更换模型服务后，后续请求可能把本次对话的内容和文件信息发送到新地址。\n\n原地址 ' +
+            transfer.from +
+            '\n新地址 ' +
+            transfer.to +
+            '\n\n确定继续？取消后可先新建对话。',
+        )
+      )
+        return
+      await a.configure(profile, { allowHistoryTransfer: transfer.requiresApproval })
+      $('secret').value = ''
+      $('modelHelp').textContent = ''
+      $('settings').open = false
+      show()
+      status('设置已保存，发送消息时连接模型。')
+    },
+    'submit',
+  )
+  async function switchSession(id) {
+    try {
+      await a.switchTo(id)
+    } finally {
+      show()
+      await refreshPending()
+    }
+  }
+  bind('new', () => switchSession())
+  bind('conversation', () => switchSession($('conversation').value), 'change')
+  bind('stop', () => a.stop())
+  $('question').oninput = (e) => a.draft(e.target.value)
+  bind(
+    'chat',
+    async () => {
+      if (!a.modelConfig().model) {
+        $('settings').open = true
+        $('modelHelp').textContent = '请填写模型地址和名称。无需模型也能' + offlineAction
+        $('modelId').focus({ preventScroll: true })
+        $('settings').scrollIntoView({ block: 'center' })
+        return
+      }
+      const q = $('question').value
+      if (!q.trim()) return
+      status('正在处理…')
+      $('stop').hidden = false
+      try {
+        const pending = a.send(q)
+        $('question').value = ''
+        const result = await pending
+        const errors = result.results.filter((x) => !x.ok && x.state !== 'unknown')
+        status(
+          errors.length ? '本轮有 ' + errors.length + ' 项操作未完成。请核对工作区。' : '',
+          !!errors.length,
+        )
+        await a.commit()
+      } finally {
+        $('stop').hidden = true
+        show()
+        await refreshPending()
+      }
+    },
+    'submit',
+  )
+  const buttons = () => {
+    const busy = a.getState().phase !== 'ready'
+    for (const id of ['toggle', 'send', 'new', 'conversation']) $(id).disabled = busy
+    for (const button of $('receipts').querySelectorAll('button')) button.disabled = busy || !binding
+    $('model').querySelector('button').disabled = busy
+    if (!busy && refreshWhenReady) void refreshPending()
+  }
+  a.subscribe(buttons)
+  a.onEvent((event) => {
+    stream(event)
+    if (event.type === 'tool-result' && event.result.state === 'unknown')
+      status('有写入尚未确认，请在本轮结束后核对回执。', true)
+  })
+  buttons()
+  show()
+  await refreshPending()
+  return a
+}

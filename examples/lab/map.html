@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>场地编辑器 · Agent Workbench</title
+  ><link rel="stylesheet" href="lab.css" />
+  <header>
+    <a href="../minimal.html"><img src="../mark.svg" alt="" />原生 HTML</a>
+    <nav><a href="data.html">数据小站</a><a aria-current="page" href="map.html">场地编辑器</a></nav>
+  </header>
+  <main>
+    <article>
+      <p class="kicker">平面标注 · 本地工作区</p>
+      <h1>给场地做标记</h1>
+      <p>点选图上位置，输入名称后保存。要移动标记，先选中它，再点新位置。</p>
+      <div id="plot" aria-label="示意场地，原点在左上角，横向 100 米、纵向 60 米">
+        <svg viewBox="0 0 100 60" focusable="false" aria-hidden="true">
+          <rect width="100" height="60" fill="#e2eddf" />
+          <path fill="#a9d7e8" d="M55 0Q49 21 66 29T82 60H100V0Z" />
+          <path d="M-2 17H28Q44 17 44 35T69 52H103M19 0V64" stroke="#c8d7d0" fill="none" stroke-width="4.9" />
+          <path d="M-2 17H28Q44 17 44 35T69 52H103M19 0V64" stroke="white" fill="none" stroke-width="4.2" />
+          <g fill="#d7d0c5" stroke="#b8bcba" stroke-width=".25">
+            <path d="M25 25H35V41H25ZM3 34H13V46H3ZM27 4H46V11H27Z" />
+          </g>
+          <g fill="#509780" opacity=".42">
+            <circle cx="8" cy="9" r="4" />
+            <circle cx="7" cy="4" r="2.5" />
+            <circle cx="13" cy="6" r="3" />
+            <circle cx="34" cy="51" r="6" />
+            <circle cx="41" cy="54" r="3.7" />
+          </g>
+          <g font-size="3" fill="#526c6b" text-anchor="middle">
+            <text x="37" y="8.8">展馆</text>
+            <text x="30" y="34">仓库</text>
+            <text x="80" y="20">湖面</text>
+          </g>
+        </svg>
+        <div id="markers"></div>
+        <span class="scale">10 m</span>
+      </div>
+      <form id="edit">
+        <div class="fields">
+          <label>地点名称<input id="name" required maxlength="40" placeholder="例如 西门" /></label>
+          <label
+            >横向 / 米<input type="number" min="0" max="100" step="0.1" id="x" required value="19"
+          /></label>
+          <label
+            >纵向 / 米<input type="number" min="0" max="60" step="0.1" id="y" required value="17"
+          /></label>
+        </div>
+        <div class="row">
+          <button type="button" id="reset">新标记</button
+          ><button type="button" class="danger" id="remove" disabled>删除</button
+          ><button id="save" class="primary" disabled>保存标记</button>
+        </div>
+      </form>
+      <output id="feedback" role="status"></output>
+      <div id="places"></div>
+    </article>
+    <aside id="assistant"></aside>
+  </main>
+  <script src="map.js" type="module"></script>
+</html>

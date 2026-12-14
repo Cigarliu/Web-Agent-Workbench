@@ -1,0 +1,135 @@
+dialog.wide {
+  width: min(610px, calc(100% - 24px));
+}
+.cap {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cap nav,
+.cap .caprow,
+.cap button,
+.importModule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cap nav {
+  margin: 0 21px 17px;
+  border-bottom: 1px solid var(--hair);
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cap nav button {
+  padding: 10px 12px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.cap nav [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cap .fields {
+  min-height: 0;
+}
+.cap fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.cap footer,
+.cap nav {
+  flex-shrink: 0;
+}
+.cap .entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  border: 1px solid var(--hair);
+  overflow-wrap: anywhere;
+}
+.cap .caprow {
+  flex-wrap: wrap;
+}
+.cap .capstate {
+  margin-inline-start: auto;
+}
+.cap .on {
+  color: #06755e;
+}
+.cap .dangerText {
+  color: #bd4138;
+}
+.cap code {
+  background: #eff4ff;
+  color: #315192;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.cap .selectModule {
+  flex: 1;
+  min-width: 55px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cap small,
+.cap .muted {
+  line-height: 1.65;
+}
+.cap pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.7;
+}
+.cap details > summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cap footer span {
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+  flex: 1;
+  font-size: 13px;
+}
+.cap footer button {
+  flex-shrink: 0;
+}
+.cap .importModule {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.cap .importModule input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cap .importModule:focus-within {
+  outline: 2px solid var(--accent);
+}
+.cap .entry textarea {
+  resize: vertical;
+}
+@media (max-width: 520px) {
+  .cap nav {
+    margin: 0 13px 12px;
+    gap: 0;
+  }
+  .cap nav button {
+    font-size: 13px;
+    padding: 9px 5px;
+    gap: 4px;
+  }
+  .cap .pair {
+    grid-template-columns: 1fr;
+  }
+}
