@@ -227,7 +227,9 @@ export class AgentHost {
       window.addEventListener(
         'beforeunload',
         (e) => {
-          if (w.busy || w.warning || w.snapshotAction || w.uploading) {
+          const unsaved = w.saveState === 'pending'
+          if (unsaved) void w.flush()
+          if (unsaved || w.busy || w.warning || w.snapshotAction || w.uploading) {
             e.preventDefault()
             e.returnValue = true
           }
@@ -281,18 +283,15 @@ export class AgentHost {
     const w = this.#engine,
       t = w.t
     const endpoint = normalize(profile).endpoint
-    const previous = t.historyEndpoint ?? w.profile.endpoint
+    const hasHistory = !!(t.history.length || t.messages.length)
+    const previous = t.historyEndpoint ?? (hasHistory ? w.legacyOrigin : w.profile.endpoint)
     return {
       sessionId: t.id,
       from: previous,
       to: endpoint,
       messages: t.messages.length,
       attachments: t.input.length,
-      requiresApproval: Boolean(
-        w.scope.applicationId &&
-        (t.history.length || (t.historyEndpoint && t.messages.length)) &&
-        previous !== endpoint,
-      ),
+      requiresApproval: hasHistory && previous !== endpoint,
     }
   }
   async configure(p, { allowHistoryTransfer = false } = {}) {
@@ -663,7 +662,9 @@ export class AgentHost {
     return data
   }
   async compact() {
-    return this.#turn(this.#guard(), true)
+    const w = this.#guard()
+    if (w.profile.needsKey && !w.profile.key) throw Error('请重新输入模型密钥。')
+    return this.#turn(w, true)
   }
   stop() {
     return this.#engine.stop()

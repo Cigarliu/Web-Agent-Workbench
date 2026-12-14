@@ -10,8 +10,17 @@ export function Settings({ wb, close }) {
     [error, warn] = useState(''),
     [ok, note] = useState('')
   const inflight = useRef()
+  const opener = useRef(document.activeElement)
   useEffect(() => () => inflight.current?.abort(), [])
+  function invalidate() {
+    inflight.current?.abort()
+    inflight.current = undefined
+    busy(false)
+    note('')
+  }
   function edit(update) {
+    invalidate()
+    if ('endpoint' in update || 'key' in update || 'transport' in update) list([])
     set((v) => ({ ...v, ...update }))
     warn('')
   }
@@ -31,6 +40,7 @@ export function Settings({ wb, close }) {
     )
   }
   async function test() {
+    invalidate()
     const controller = (inflight.current = new AbortController())
     warn('')
     note('')
@@ -40,15 +50,29 @@ export function Settings({ wb, close }) {
         { ...p, endpoint: endpoint(p.endpoint) },
         AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]),
       )
+      if (controller !== inflight.current) return
       list(rows)
-      choose(rows.find((m) => m.id === p.model) || rows[0])
+      const match = rows.find((m) => m.id === p.model)
+      if (match || !p.model.trim()) choose(match || rows[0])
+      else note('列表中没有当前 ID，已保留你的输入。请核对后保存。')
     } catch (e) {
-      if (!controller.signal.aborted)
+      if (controller === inflight.current && !controller.signal.aborted)
         warn(e.name === 'TimeoutError' ? '连接超时，请检查模型地址。' : e.message)
     } finally {
-      busy(false)
+      if (controller === inflight.current) {
+        inflight.current = undefined
+        busy(false)
+      }
     }
   }
+  let changedAddress = true
+  try {
+    changedAddress = wb.api.historyTransfer({
+      ...wb.api.modelConfig(),
+      endpoint: p.endpoint,
+      model: p.model || 'pending',
+    }).requiresApproval
+  } catch {}
   let l
   try {
     l = limits(p)
@@ -72,10 +96,30 @@ export function Settings({ wb, close }) {
       <form
         onSubmit={async (e) => {
           e.preventDefault()
+          invalidate()
           try {
-            await wb.configure(normalize(p))
+            const next = normalize(p)
+            const transfer = wb.api.historyTransfer(next)
+            if (
+              transfer.requiresApproval &&
+              !confirm(
+                '更换模型服务后，后续请求可能把本次对话的内容和附件信息发送到新地址。\n' +
+                  (transfer.from || '旧版会话，来源未记录') +
+                  ' → ' +
+                  transfer.to +
+                  '\n确认继续？',
+              )
+            )
+              return
+            await wb.configure(next, { allowHistoryTransfer: transfer.requiresApproval })
             close()
             wb.toast('模型设置已保存。')
+            requestAnimationFrame(() => {
+              // A user may already have moved on to the terminal or another control.
+              const active = document.activeElement
+              if (active === document.body || active === opener.current)
+                document.querySelector('.composer textarea')?.focus()
+            })
           } catch (e) {
             warn(e.message)
           }
@@ -95,13 +139,11 @@ export function Settings({ wb, close }) {
                 const next = e.target.value
                 let clear = false
                 try {
-                  clear = new URL(next).origin !== new URL(p.endpoint).origin
+                  clear = endpoint(next) !== endpoint(p.endpoint)
                 } catch {
                   clear = true
                 }
-                edit({ endpoint: next, ...(clear ? { key: '' } : {}) })
-                list([])
-                note('')
+                edit({ endpoint: next, ...(clear ? { key: '', extra: '' } : {}) })
               }}
               autoComplete="off"
               placeholder="http://127.0.0.1:8000/v1"
@@ -113,7 +155,7 @@ export function Settings({ wb, close }) {
           {wb.profile.needsKey && !p.key && (
             <p className="warn">刷新后已清除密钥。请重新填写，或在服务允许匿名访问时直接保存。</p>
           )}
-          {wb.profile.model && wb.profile.endpoint !== p.endpoint && wb.t.hasContext && (
+          {wb.profile.model && changedAddress && (wb.t.hasContext || wb.t.messages.length > 0) && (
             <p className="warn">继续当前对话时，之前的上下文会发给新地址。如需隔离，请先新建对话。</p>
           )}
           <label>
@@ -170,7 +212,7 @@ export function Settings({ wb, close }) {
               ))}
             </div>
           )}
-          {ok && <small className="success">已连接 · {ok}</small>}
+          {ok && <small className="success">已获取模型 · {ok}</small>}
           <div className="pair">
             {number('window', '上下文窗口')}
             {number('output', '最大输出')}
@@ -237,7 +279,9 @@ export function Settings({ wb, close }) {
               思考强度取决于服务支持。关闭思考时，名称含 Qwen 的模型将收到 enable_thinking=false。
             </small>
           </details>
-          {wb.started && <p className="muted">保存将重启 Linux 并结束终端进程。对话和工作区文件会保留。</p>}
+          {wb.started && (
+            <p className="muted">保存后新设置从下次请求生效。当前终端、对话和工作区文件会保留。</p>
+          )}
         </div>
         <footer>
           {error && (

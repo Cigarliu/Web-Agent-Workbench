@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>应用实验室 · Agent Workbench</title>
+    <link rel="stylesheet" href="../lab.css" />
+    <link rel="stylesheet" href="products.css" />
+  </head>
+  <body>
+    <header>
+      <a href="../../minimal.html"><img src="../../mark.svg" alt="" />应用实验室</a>
+      <nav aria-label="切换应用">
+        <a href="?app=warehouse">跨仓调拨</a><a href="?app=theatre">剧场票务</a
+        ><a href="?app=press">数据发布</a>
+      </nav>
+    </header>
+    <main>
+      <article>
+        <div class="title"><span class="kicker" id="label"></span><small id="version"></small></div>
+        <h1 id="heading">正在连接本地账本…</h1>
+        <p id="intro"></p>
+        <div class="row controls">
+          <button id="use" disabled class="primary">填入示例问题</button>
+          <button id="switch" disabled hidden>切换身份</button>
+          <button id="fresh" disabled>另开空白账本</button>
+        </div>
+        <div id="indicators" class="metrics" aria-live="polite"></div>
+        <div id="view"></div>
+        <div id="items"></div>
+        <div class="row tools">
+          <button id="change" disabled>更新数据</button><button id="grant" disabled>撤销写入权限</button
+          ><button id="refresh" disabled>刷新账本</button>
+        </div>
+        <details id="runbook">
+          <summary>模拟异常与恢复</summary>
+          <label
+            >下一次获准的写入<select id="fault" disabled>
+              <option value="none">正常处理</option>
+              <option value="lost">提交成功后丢失响应</option>
+              <option value="offline">已提交但回执服务离线</option>
+              <option value="conflict">确认后被其他操作员抢先修改</option>
+              <option value="revoke">确认后撤销写入权限</option>
+            </select></label
+          >
+          <p>选择后发送问题并确认更改。回执服务离线时，恢复后在对话区核对原操作。</p>
+        </details>
+        <button id="online" disabled hidden>恢复回执服务</button>
+        <output id="feedback" role="status"></output>
+        <details id="audit">
+          <summary>操作记录</summary>
+          <ol id="events"></ol>
+        </details>
+        <p class="note">数据只在本机演示。切换应用、账本或身份时需重新连接模型。新的账本不覆盖已有记录。</p>
+      </article>
+      <aside id="assistant"></aside>
+    </main>
+    <script type="module" src="console.js"></script>
+  </body>
+</html>

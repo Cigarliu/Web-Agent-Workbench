@@ -1,3 +1,4 @@
+import { liveProfile } from './live-profile.mjs'
 // Optional local or explicitly configured OpenAI-compatible model.
 import assert from 'node:assert/strict'
 import { harness } from './harness.mjs'
@@ -19,8 +20,7 @@ await harness(async ({ page, site }) => {
       }
     },
     {
-      endpoint: process.env.MODEL_BASE || 'http://127.0.0.1:18776/v1',
-      model: process.env.MODEL_ID || 'qwen',
+      ...liveProfile(),
       window: 8192,
       output: 1024,
     },

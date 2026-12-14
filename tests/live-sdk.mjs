@@ -1,9 +1,9 @@
+import { liveProfile } from './live-profile.mjs'
 // Optional real inference. A short task runs directly against the browser SDK.
 import { harness } from './harness.mjs'
 import assert from 'node:assert/strict'
 const model = {
-  endpoint: process.env.MODEL_BASE || 'http://127.0.0.1:18776/v1',
-  model: process.env.MODEL_ID || 'qwen',
+  ...liveProfile(),
   window: 8192,
   output: 1024,
 }

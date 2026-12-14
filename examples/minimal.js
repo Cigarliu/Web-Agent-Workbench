@@ -1,4 +1,4 @@
-import { createAgent, size } from './sdk/index.js'
+import { createAgent, size, endpoint } from './sdk/index.js'
 const el = (id) => document.getElementById(id)
 const status = (s) => {
   el('status').textContent = s
@@ -89,16 +89,48 @@ if (agent) {
   el('endpoint').value = p.endpoint
   el('model').value = p.model
   el('config').open = !p.model || p.needsKey
+  function reuseKey() {
+    const current = agent.modelConfig()
+    let same = false
+    try {
+      same = endpoint(el('endpoint').value) === current.endpoint
+    } catch {}
+    const keep = !!current.key && same && !el('key').value
+    el('reuse').hidden = !keep
+    if (!keep) el('anonymous').checked = false
+    el('key').placeholder = keep && !el('anonymous').checked ? '留空沿用本页密钥' : '可选'
+    return keep && !el('anonymous').checked ? current.key : ''
+  }
+  el('endpoint').oninput = () => {
+    el('key').value = ''
+    reuseKey()
+  }
+  el('key').oninput = el('anonymous').onchange = reuseKey
   el('settings').onsubmit = async (e) => {
     e.preventDefault()
     try {
-      await agent.configure({
+      const config = {
         ...agent.modelConfig(),
         endpoint: el('endpoint').value,
         model: el('model').value,
-        key: el('key').value,
-      })
+        key: el('key').value || reuseKey(),
+      }
+      const transfer = agent.historyTransfer(config)
+      if (
+        transfer.requiresApproval &&
+        !confirm(
+          '更换模型服务后，后续请求可能把本次对话内容和附件信息发送到新地址。\n' +
+            (transfer.from || '旧版会话，来源未记录') +
+            ' → ' +
+            transfer.to +
+            '\n确认继续？',
+        )
+      )
+        return
+      await agent.configure(config, { allowHistoryTransfer: transfer.requiresApproval })
       el('key').value = ''
+      el('endpoint').value = agent.modelConfig().endpoint
+      reuseKey()
       el('config').open = false
     } catch (e) {
       status(e.message)
@@ -107,6 +139,19 @@ if (agent) {
   el('ask').onsubmit = async (e) => {
     e.preventDefault()
     try {
+      const p = agent.modelConfig()
+      if (!p.model || p.needsKey || agent.historyTransfer().requiresApproval) {
+        el('config').open = true
+        el(p.needsKey ? 'key' : 'model').focus()
+        status(
+          p.needsKey
+            ? '刷新后请重新填写密钥，保存后即可发送。'
+            : p.model
+              ? '请保存设置并确认历史转移，或新建对话。'
+              : '请先填写模型地址和名称。',
+        )
+        return
+      }
       await agent.send(el('message').value)
     } catch (e) {
       status(e.message)

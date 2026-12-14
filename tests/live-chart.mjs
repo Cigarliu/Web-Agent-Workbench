@@ -1,8 +1,9 @@
+import { connectLive } from './live-profile.mjs'
 import { harness } from './harness.mjs'
 import assert from 'node:assert/strict'
 await harness(async ({ page, start, configure, send, settled, shot }) => {
   await start()
-  await configure(process.env.MODEL_BASE || 'http://127.0.0.1:18776/v1', process.env.MODEL_ID || 'qwen')
+  await connectLive({ configure })
   await send(
     '有三天的示例数据，Mon 12，Tue 19，Wed 15。请调用图表工具，在对话里画一张简洁的折线图，标明是示例数据。不要写额外文件。',
   )
@@ -44,7 +45,7 @@ await harness(async ({ page, start, configure, send, settled, shot }) => {
     const png = Buffer.concat(pieces)
     assert.equal(png.readUInt32BE(0), 0x89504e47)
     assert(png.length > 1024)
-    console.log('PASS real Qwen chart with three original values and PNG download', png.length)
+    console.log('PASS real model chart with three original values and PNG download', png.length)
   } finally {
     clearInterval(timer)
     console.log('trace', (await page.locator('.answer').last().textContent()).slice(-1700))

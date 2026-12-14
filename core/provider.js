@@ -1,3 +1,4 @@
+import { frameCheckpoint } from './prompts.js'
 export const defaults = {
   endpoint: 'http://127.0.0.1:8000/v1',
   model: '',
@@ -245,6 +246,7 @@ export function wireBody(p, request, images) {
   const data = { model: p.model, messages: request.messages?.map((m) => ({ ...m })), stream: true }
   if (!Array.isArray(data.messages)) throw Error('模型消息格式不正确。')
   if (request.tools?.length) data.tools = request.tools
+  else frameCheckpoint(data.messages)
   if (request.tool_choice != null) data.tool_choice = request.tool_choice
   data.max_completion_tokens = Math.min(
     Number(request.max_completion_tokens || request.max_tokens) || p.output,

@@ -242,8 +242,28 @@ export function createStorage(suffix = '') {
     async profile() {
       return { ...defaults, ...(await (await database()).get('settings', 'profile')), key: '' }
     },
-    async configure(p) {
-      await (await database()).put('settings', safeSettings(p), 'profile')
+    async legacyOrigin(profile) {
+      // Before per-session provenance, the saved profile is the only available source.
+      const original = await (await database()).get('settings', 'legacy-profile-origin')
+      return original ?? (profile.model ? profile.endpoint : '')
+    },
+    async configure(p, origin) {
+      const tx = (await database()).transaction('settings', 'readwrite')
+      const done = tx.done
+      try {
+        // Commit the migration marker and the new default together, including an unknown ('') source.
+        await Promise.all([
+          tx.store.put(origin, 'legacy-profile-origin'),
+          tx.store.put(safeSettings(p), 'profile'),
+          done,
+        ])
+      } catch (e) {
+        try {
+          tx.abort()
+        } catch {}
+        await done.catch(() => {})
+        throw e
+      }
     },
   }
 }

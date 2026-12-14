@@ -251,7 +251,12 @@ function Bubble({ wb, m, index, open, settings }) {
                   <button
                     disabled={wb.moving || wb.busy || wb.uploading}
                     onClick={() => {
-                      if (!wb.profile.model || wb.profile.needsKey) settings()
+                      if (
+                        !wb.profile.model ||
+                        wb.profile.needsKey ||
+                        wb.api.historyTransfer().requiresApproval
+                      )
+                        settings()
                       else
                         wb.api.retry().catch((e) => {
                           if (!e.messageRecord) wb.toast(e.message)
@@ -341,7 +346,7 @@ export function Composer({ wb, pick, settings, open, empty }) {
   const canSend = (!!t.draft.trim() || t.attached.length > 0) && !disabled
   function send() {
     if (wb.busy || !canSend) return
-    if (!p.model || p.needsKey) {
+    if (!p.model || p.needsKey || wb.api.historyTransfer().requiresApproval) {
       settings()
       return
     }
@@ -467,7 +472,7 @@ export function Composer({ wb, pick, settings, open, empty }) {
                   disabled={wb.busy || !t.tokens}
                   onClick={() => {
                     toggle(false)
-                    if (p.needsKey) {
+                    if (!p.model || p.needsKey || wb.api.historyTransfer().requiresApproval) {
                       settings()
                       return
                     }

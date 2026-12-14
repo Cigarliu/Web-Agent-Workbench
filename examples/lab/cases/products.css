@@ -1,0 +1,151 @@
+[hidden] {
+  display: none !important;
+}
+header {
+  flex-wrap: wrap;
+  min-height: 68px;
+  height: auto;
+  padding-block: 12px;
+}
+nav {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+nav a[aria-current],
+nav a:hover {
+  background: color-mix(in srgb, var(--accent) 9%, white);
+}
+article,
+aside {
+  min-width: 0;
+}
+.controls {
+  justify-content: flex-start;
+}
+.note {
+  margin-top: 18px;
+}
+.tools button {
+  font-size: 13px;
+}
+article h1 {
+  margin: 18px 0 12px;
+}
+article small,
+article .note,
+#events {
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.controls,
+.tools {
+  flex-wrap: wrap;
+}
+.metrics {
+  margin: 26px 0 18px;
+}
+.metrics section {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, white);
+}
+.metrics section b {
+  font-size: clamp(18px, 2.2vw, 27px);
+  color: var(--accent);
+}
+#view {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+th,
+td {
+  padding: 10px 7px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  font-weight: 500;
+  color: var(--dim);
+  font-size: 13px;
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+#items {
+  margin-block: 18px;
+}
+#items > div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 6px;
+  font-size: 14px;
+}
+#items span {
+  color: var(--dim);
+}
+#view .row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin-block: 8px;
+}
+#view .row span {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px 9px 4px 4px;
+  padding-block: 12px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, white);
+}
+#view .row .blocked {
+  text-decoration: line-through;
+  background: #edf0f3;
+  color: #7c8890;
+}
+#view .row .taken {
+  background: var(--accent);
+  color: white;
+}
+#runbook,
+#audit {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 18px;
+}
+#runbook p {
+  font-size: 13px;
+}
+#online {
+  color: #933c12;
+  background: #fff3e6;
+}
+#fault {
+  width: 100%;
+}
+@media (max-width: 580px) {
+  nav a {
+    font-size: 13px;
+    padding: 5px 7px;
+  }
+  #view .row {
+    gap: 3px;
+  }
+  #view .row span {
+    font-size: 12px;
+  }
+  .metrics {
+    gap: 6px;
+  }
+  article .metrics section {
+    padding: 8px;
+  }
+}

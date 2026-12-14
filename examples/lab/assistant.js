@@ -1,4 +1,4 @@
-import { createAgent } from '../sdk/index.js'
+import { createAgent, endpoint } from '../sdk/index.js'
 export const $ = (id) => document.getElementById(id)
 export function report(text, bad = false) {
   $('feedback').textContent = text
@@ -6,7 +6,13 @@ export function report(text, bad = false) {
 }
 // A simple app can pass just its application ID. Stateful apps supply the
 // workspace and user IDs that identify the same data in their own backend.
-export async function assistant(scope, extension, hint, offlineAction = '使用页面上的本地功能。') {
+export async function assistant(
+  scope,
+  extension,
+  hint,
+  offlineAction = '使用页面上的本地功能。',
+  errorLabels = {},
+) {
   $('assistant').innerHTML = `
   <div class="title"><h2>工作区助手</h2><button id="toggle" disabled>卸载扩展</button></div>
   <div id="catalog" aria-live="polite">打开工作区…</div><p id="hint"></p>
@@ -14,6 +20,7 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
   <output role="status" id="modelHelp" class="error"></output><form id="model"><label>API 地址<input type="url" required id="api"></label>
   <label>模型 ID<input required id="modelId" placeholder="与服务端名称一致"></label>
   <label>密钥（仅本页）<input autocomplete="off" type="password" id="secret"></label>
+  <div id="reuse" hidden><label><input type="checkbox" id="anonymous"> 清除已保存的密钥</label></div>
   <button>保存设置</button></form></details>
   <div id="history" hidden><label>切换对话<select id="conversation"></select></label></div>
   <div id="transcript" role="log"></div>
@@ -50,6 +57,23 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
       ' · 版本 ' +
       c.revision
   }
+  function reuseKey() {
+    const p = a.modelConfig()
+    let same = false
+    try {
+      same = endpoint($('api').value) === p.endpoint
+    } catch {}
+    const keep = !!p.key && same && !$('secret').value
+    $('reuse').hidden = !keep
+    if (!keep) $('anonymous').checked = false
+    $('secret').placeholder = keep && !$('anonymous').checked ? '留空沿用本页密钥' : '可选'
+    return keep && !$('anonymous').checked ? p.key : ''
+  }
+  $('api').oninput = () => {
+    $('secret').value = ''
+    reuseKey()
+  }
+  $('secret').oninput = $('anonymous').onchange = reuseKey
   function show() {
     const { session, sessions } = a.getState(),
       p = a.modelConfig()
@@ -58,7 +82,12 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
     $('conversation').replaceChildren(...[session, ...others].map((s) => new Option(s.title, s.id)))
     $('api').value = p.endpoint
     $('modelId').value = p.model
-    $('summaryModel').textContent = p.model ? '模型设置 · ' + p.model : '连接模型'
+    reuseKey()
+    $('summaryModel').textContent = p.needsKey
+      ? '请补填密钥 · ' + p.model
+      : p.model
+        ? '模型设置 · ' + p.model
+        : '连接模型'
     $('question').value = session.draft
     showMessages(session.messages)
     catalog()
@@ -73,6 +102,8 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
       IDEMPOTENCY_CONFLICT: '业务编号已使用，请核对原请求。',
       INVALID_RESULT: '工具未返回可用的结果。',
       REVOKED: '操作权限已撤销。',
+      STALE_VERSION: '数据已更新，这次没有提交。请核对最新数据。',
+      ...errorLabels,
     }),
   )
   function content(m) {
@@ -258,14 +289,14 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
         ...a.modelConfig(),
         model: $('modelId').value.trim(),
         endpoint: $('api').value.trim(),
-        key: $('secret').value,
+        key: $('secret').value || reuseKey(),
       }
       const transfer = a.historyTransfer(profile)
       if (
         transfer.requiresApproval &&
         !confirm(
           '更换模型服务后，后续请求可能把本次对话的内容和文件信息发送到新地址。\n\n原地址 ' +
-            transfer.from +
+            (transfer.from || '旧版会话，来源未记录') +
             '\n新地址 ' +
             transfer.to +
             '\n\n确定继续？取消后可先新建对话。',
@@ -297,10 +328,16 @@ export async function assistant(scope, extension, hint, offlineAction = '使用�
   bind(
     'chat',
     async () => {
-      if (!a.modelConfig().model) {
+      const p = a.modelConfig()
+      if (!p.model || p.needsKey || a.historyTransfer().requiresApproval) {
         $('settings').open = true
-        $('modelHelp').textContent = '请填写模型地址和名称。无需模型也能' + offlineAction
-        $('modelId').focus({ preventScroll: true })
+        $('modelHelp').textContent = p.needsKey
+          ? '刷新后请重新填写密钥，保存后即可发送。'
+          : p.model
+            ? '请保存设置并确认历史转移，或新建对话。'
+            : '请填写模型地址和名称。无需模型也能' + offlineAction
+        const input = p.needsKey ? $('secret') : $('modelId')
+        input.focus({ preventScroll: true })
         $('settings').scrollIntoView({ block: 'center' })
         return
       }

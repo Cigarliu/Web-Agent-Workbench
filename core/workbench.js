@@ -34,11 +34,13 @@ export class Workbench {
     this.t = fresh()
     this.list = []
     this.profile = defaults
+    this.legacyOrigin = ''
     this.status = '未启动'
     this.locked = true
     this.warning = ''
     this.ready = false
     this.tail = Promise.resolve()
+    this.saveGeneration = 0
   }
   subscribe = (fn) => {
     this.listeners.add(fn)
@@ -59,6 +61,7 @@ export class Workbench {
     try {
       const last = await this.store.current()
       this.profile = await this.store.profile()
+      this.legacyOrigin = await this.store.legacyOrigin(this.profile)
       const saved = await this.store.extensions()
       if (saved) {
         this.servers = saved.servers
@@ -101,10 +104,11 @@ export class Workbench {
     if (!this.ready || this.locked || this.committing) return this.tail
     const current = this.t
     this.saveState = 'pending'
-    this.tail = this.tail.then(() => this.persist(current))
+    const generation = ++this.saveGeneration
+    this.tail = this.tail.then(() => this.persist(current, generation))
     return this.tail
   }
-  async persist(t) {
+  async persist(t, generation) {
     if (this.t !== t) return
     try {
       if (this.pendingWorkspace) {
@@ -125,7 +129,7 @@ export class Workbench {
         !this.list.some((a) => a.id === t.id)
       ) {
         this.warning = ''
-        this.saveState = 'saved'
+        if (generation === this.saveGeneration) this.saveState = 'saved'
         this.emit()
         return
       }
@@ -138,8 +142,8 @@ export class Workbench {
       }
       await this.store.save(copy)
       this.durableRevision = t.durableRevision = copy.durableRevision
-      // A terminal can change the live tree while IndexedDB saves the previous copy.
-      this.saveState = this.vm && this.fsDirty ? 'pending' : 'saved'
+      // A newer draft, attachment change or terminal event may arrive during the IDB transaction.
+      this.saveState = generation !== this.saveGeneration || (this.vm && this.fsDirty) ? 'pending' : 'saved'
       this.list = [
         { id: copy.id, title: copy.title, updated: copy.updated },
         ...this.list.filter((a) => a.id !== t.id),
@@ -151,14 +155,20 @@ export class Workbench {
     }
     this.emit()
   }
-  schedule() {
+  schedule(delay = 500) {
+    this.saveGeneration++
     this.saveState = 'pending'
     clearTimeout(this.saveTimer)
-    this.saveTimer = setTimeout(() => this.flush(), 500)
+    this.saveTimer = setTimeout(() => this.flush(), delay)
   }
   draft(text) {
-    this.t.draft = text
-    this.schedule()
+    const t = this.t
+    t.draft = text
+    t.updated = Date.now()
+    if (!t.messages.length && !t.renamed)
+      t.title = titleOf(text.trim() || t.attached[0]?.split('/').pop() || '')
+    // Coalesce keystrokes. Large workspaces still use the longer checkpoint interval.
+    this.schedule(t.workspace.length || t.messages.length > 50 ? 350 : 35)
     this.emit()
   }
   async configure(profile) {
@@ -170,12 +180,13 @@ export class Workbench {
       p.endpoint !== this.profile.endpoint ||
       p.model !== this.profile.model ||
       p.window !== this.profile.window ||
+      p.vision !== this.profile.vision ||
       p.thinking !== this.profile.thinking
     if (restart) await this.vm?.stopAgent()
     else await this.vm?.apply(this.caps, p, false)
     this.profile = p
     try {
-      await this.store.configure(p)
+      await this.store.configure(p, this.legacyOrigin)
       this.savedInstructions = p.instructions
     } catch {
       this.warning = '本次配置仅在当前页面有效。'
@@ -306,7 +317,7 @@ export class Workbench {
   toggle(path) {
     if (this.t.attached.includes(path)) this.t.attached = this.t.attached.filter((x) => x !== path)
     else this.t.attached.push(path)
-    this.schedule()
+    void this.flush()
     this.emit()
   }
   async deleteFile(path) {
@@ -531,11 +542,12 @@ export class Workbench {
     if (this.busy || this.locked || this.uploading || this.moving) return
     if (!compact && !retry && !t.draft.trim() && !t.attached.length) return
     const profile = normalize(this.profile)
-    if (retry) this.validateReferences(retry)
+    if (!compact) this.validateReferences(retry ?? t)
     const attached = compact ? [] : [...(retry?.attached ?? t.attached)]
     const text = compact ? '' : retry?.text || t.draft.trim() || '请检查所附文件，概括其中的内容。'
     if (!compact) {
-      if (!t.messages.length && !t.renamed) t.title = titleOf(text)
+      if (!t.messages.length && !t.renamed)
+        t.title = titleOf(t.draft.trim() || attached[0]?.split('/').pop() || text)
       const inputIds = Object.fromEntries(
         attached.filter((p) => p.startsWith('/input/')).map((p) => [p, t.inputIds[p]]),
       )
@@ -564,7 +576,7 @@ export class Workbench {
     }
     t.messages.push(msg)
     // Retrying a failed first turn can resend the original user text and attachment references.
-    if (this.scope.applicationId) t.historyEndpoint = profile.endpoint
+    t.historyEndpoint = profile.endpoint
     const job = (this.run = {
       msg,
       writeIndex: 0,

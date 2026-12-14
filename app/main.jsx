@@ -138,6 +138,9 @@ function App() {
             (m.role === 'user' ? '你' : 'Workbench') +
             '\n\n' +
             plain(m) +
+            (m.attached?.length
+              ? '\n\n附件\n' + m.attached.map((p) => '\n    ' + p.replace(/[\r\n]/g, ' ')).join('')
+              : '') +
             (m.error ? '\n\n' + m.error : ''),
         )
         .join('\n\n')
@@ -151,7 +154,7 @@ function App() {
       }}
       onDragEnter={(e) => {
         e.preventDefault()
-        if (Array.from(e.dataTransfer.types).includes('Files') && !locked) {
+        if (!modal && Array.from(e.dataTransfer.types).includes('Files') && !locked) {
           dragCount.current++
           drag(true)
         }
@@ -166,6 +169,7 @@ function App() {
         e.preventDefault()
         drag(false)
         dragCount.current = 0
+        if (modal || !e.dataTransfer.files.length) return
         if (!locked) attach([...e.dataTransfer.files])
         else wb.toast('请等当前任务结束后再添加文件。')
       }}
@@ -276,10 +280,10 @@ function App() {
                 style={{ textDecoration: 'none', color: 'inherit' }}
                 target="_blank"
                 rel="noreferrer"
-                href="./lab/data.html"
+                href="./lab/cases/studio.html"
               >
                 <ChevronRight size={18} />
-                SDK 示例<span>数据与场地</span>
+                应用实验室<span>调拨、票务与发布</span>
               </a>
               <button className="pref" disabled={locked} onClick={settings}>
                 <Settings2 />
@@ -326,6 +330,7 @@ function App() {
           </button>
           <button
             className={'workspaceBtn ' + (panel === 'terminal' ? 'chosen' : '')}
+            aria-label="终端"
             title="打开终端"
             onClick={() => open(panel === 'terminal' ? null : 'terminal')}
           >
@@ -334,6 +339,7 @@ function App() {
           </button>
           <button
             className={'workspaceBtn ' + (panel === 'files' ? 'chosen' : '')}
+            aria-label="文件"
             title="打开文件"
             onClick={() => open(panel === 'files' ? null : 'files')}
           >

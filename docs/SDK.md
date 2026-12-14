@@ -1,6 +1,6 @@
-# Agent Workbench SDK 0.12.1
+# Agent Workbench SDK 0.12.2
 
-浏览器内的 Agent 运行环境，2026 年 12 月 14 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
+浏览器内的 Agent 运行环境，2026 年 12 月 15 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
 
 ## 使用 OpenCode Go
 
@@ -64,13 +64,15 @@ try {
 }
 ```
 
-调用 SDK 的页面不需要实现 Agent Loop。完整可运行入口分别为 `site/minimal.html`、`site/lab/data.html` 和 `site/lab/map.html`。数据小站用 QuickJS 计算两列非负数文本，支持忽略表头。文本在当前标签页中暂存。场地编辑器按 100 × 60 米平面示意图处理标记，原点位于左上角。两页均可直接操作，无需模型。地图工具和人工操作共用同一写入函数。业务宿主可以独立替换地图与持久化实现。
+调用 SDK 的页面不需要实现 Agent Loop。最小接入入口为 `site/minimal.html`。两个基础示例位于 `site/lab/data.html` 和 `site/lab/map.html`。数据小站用 QuickJS 计算两列非负数文本，支持忽略表头。文本在当前标签页中暂存。场地编辑器按 100 × 60 米平面示意图处理标记，原点位于左上角。两页均可直接操作，无需模型。地图工具和人工操作共用同一写入函数。业务宿主可以独立替换地图与持久化实现。
+
+应用实验室入口为 `site/lab/cases/studio.html`。在地址后分别添加 `?app=warehouse`、`?app=theatre` 或 `?app=press` 可以打开调拨、票务或数据发布。每个应用注入工具、技能和提示词模块。演示账本由 Web Worker 和 IndexedDB 保存。切换到复核员后需要为该角色单独设置模型。演示角色仅用于验证流程，生产系统应由受信宿主鉴别身份、检查授权并保存回执。
 
 ### 作用域和生命周期
 
 - 不传作用域沿用旧版同源分区。传 `userId` 或 `workspaceId` 时必须同时传 `applicationId`。只提供 applicationId 时，userId 缺省为 local，workspaceId 缺省为 default。各 ID 为非空白字符串，最多 128 个 UTF-16 码元，不能含空字符。三者共同决定会话、配置、附件、快照、操作记录与写入锁。每个分区只容许一个活动写入者。同一页面内的多个组件应共享该实例。跨页面接力时先在原页等待 `commit()` 和 `dispose()`，再在新页打开同一分区。同源脚本仍有同源权限。互不信任的应用应使用独立来源。宿主业务存储也要按用户和工作区分区。
 - 使用 `new AgentHost(options)` 时，先订阅再 `await open()`。打开前后可观察 phase，依次出现 created、opening、ready 或 blocked、failed。运行时可能为 running 或 changing。关闭后为 disposed。争用写入锁返回 WORKSPACE_BUSY，关闭占用页后新建实例重试。页面卸载由 SDK 清理，主动换应用时请等待 dispose 完成。
-- `historyTransfer(profile)` 预览目标地址、历史消息和附件规模。具名应用切换已有历史的模型端点时默认返回 HISTORY_TRANSFER。可新建会话或经确认调用 `configure(profile,{allowHistoryTransfer:true})`。默认工作台沿用旧兼容行为。切换模型供应商前，应先检查历史和附件。令牌需由调用者重新提供。
+- `historyTransfer(profile)` 预览目标地址、历史消息和附件规模。所有应用切换已有历史的模型端点时默认返回 HISTORY_TRANSFER。可新建会话或经确认调用 `configure(profile,{allowHistoryTransfer:true})`。这个检查也适用于默认工作台，已经保存的会话和新建会话分别判断。切换模型供应商前，应先检查历史和附件。令牌需由调用者重新提供。
 - `getState()` 生成独立副本。频繁记录变化时用 revision 和 onEvent，按需提取完整状态。事件带 sequence、sessionId、可用的作用域和 runId。sequence 在实例内递增。订阅只接收后续变化，接入后自行读取初始状态。run-started、tool-result 和 settled 提供运行与工具关联信息。部分记录可能只存在于旧版会话中。
 - `commit()` 会等待持久化，返回 sessionId 和 durableRevision。失败抛出 SAVE_FAILED，可恢复空间后补存。旧的 flush 保留非抛错行为。saveState 取 pending、saved 或 failed。持久化原件按会话和文件 ID 复用，普通草稿提交不重写附件。磁盘配额、浏览器清理和用户清除站点数据仍会影响可恢复性。
 - 在 `catch` 中用 `isAgentError(error)` 判断能否按字符串 `error.code` 分支，用 `isTurnError(error)` 判断是否附有 `error.messageRecord`。已进入对话的失败或停止可以从这条记录读到 `results`。其他错误请保留原始信息，避免依赖本地化文案。工具单项失败也可能出现在成功结束的对话里。
@@ -507,8 +509,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.1/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.1/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
-2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.1/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.2/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.2/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.2/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
 
@@ -529,3 +531,9 @@ Cross-Origin-Embedder-Policy: require-corp
 3. 普通读取结果直接送给模型。带界面私有数据时显式声明 structured 并将公开部分放入 modelContent。普通读取不会递归识别业务自定义的敏感字段。模型可见值须能用 JSON 表达。原生层拒绝非对象或破损 JSON 时，宿主会收到带 INVALID_ARGUMENTS 的结果，modelContent 保存原生错误文本。未启用的工具、其他原生外壳命令等仍需查看 steps。
 4. 写工具成功返回非空 receipt，只有确知未提交才返回 ok 为 false。连接断开后结果存疑时抛错并实现 reconcile。pendingOperations 默认仅列出当前会话的未决操作。未获权威结果前向用户展示待核对，避免引导用户重复发送。按相同意图重试已提交的操作直接取回执，单独发消息会产生新的意图。更换工具或包的业务含义时更新版本号。
 5. 对话作为整体正常结束与其中的业务操作成功是两项判断。界面需要检查 results 和 steps。使用 isTurnError 读取失败轮的 messageRecord，使用 isAgentError 处理带 code 的错误。二者分别判断。首次发送失败后，具名应用向其他模型服务重发原消息也必须获得用户确认。
+
+## 0.12.2 接入检查
+
+- 未命名的默认分区和具名分区都执行历史传递检查。保存前调用 agent.historyTransfer(next)，当 requiresApproval 为真时向用户展示来源和目标，经明确同意后调用 agent.configure(next, { allowHistoryTransfer: true })。切回较早的会话仍须核对。旧版会话缺少单独的来源记录时，升级时保存的服务地址作为共同来源。原设置也缺失时，切换前需要确认未知来源。目标地址和密钥不能从其他身份继承。
+- agent.draft() 将未发送文字保存在当前会话。普通发送、重试和恢复草稿检查每个引用。工作区内的文件若被终端改名，先取消失效引用并选回新路径。业务切换前可用 await agent.commit() 确认本地持久化，不能依赖浏览器关闭时异步工作一定完成。
+- 在 site/lab/cases/studio.html 中体验 3 种本地业务。源码树对应 examples/lab/cases/。所有应用使用公共 SDK 接口，不需要主工作台组件。模拟服务只在本机写入，可从「另开空白账本」开始新的独立演示。

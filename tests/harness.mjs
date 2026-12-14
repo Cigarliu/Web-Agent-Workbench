@@ -58,12 +58,14 @@ export async function harness(fn, staticOnly = false) {
       await page.goto(site)
       await page.getByRole('heading', { name: '想一起做点什么？' }).waitFor()
     }
-    const configure = async (url, id) => {
+    const configure = async (url, id, key = '') => {
       await btn('连接模型').click()
       const d = page.getByRole('dialog')
       await d.getByLabel('API 地址').fill(url)
+      await d.getByLabel('模型 ID').fill(id)
+      if (key) await d.getByLabel('API 密钥', { exact: true }).fill(key)
       await btn('获取模型').click()
-      await d.getByText(/已连接 ·/).waitFor()
+      await d.getByText(/已(?:连接|获取模型) ·/).waitFor()
       assert.equal(await d.getByLabel('模型 ID').inputValue(), id)
       await d.getByLabel('上下文窗口').fill('12288')
       await d.getByLabel('最大输出').fill('2048')

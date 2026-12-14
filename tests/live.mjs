@@ -1,9 +1,10 @@
+import { connectLive, refreshLive } from './live-profile.mjs'
 import { harness } from './harness.mjs'
 import assert from 'node:assert/strict'
 await harness(async ({ page, start, configure, send, settled, btn, shot }) => {
   await start()
   await shot('start')
-  await configure(process.env.MODEL_BASE || 'http://127.0.0.1:18776/v1', process.env.MODEL_ID || 'qwen')
+  await connectLive({ configure })
   await page.locator('input[type=file]').setInputFiles({
     name: '测试记录.datx',
     mimeType: 'application/octet-stream',
@@ -58,8 +59,7 @@ await harness(async ({ page, start, configure, send, settled, btn, shot }) => {
     console.log('successful quickjs steps', await quickjsSteps.count())
     assert.match(await page.locator('.answer .fs-chat-prose').last().innerText(), /507/)
     console.log('PASS Alpine QuickJS + attachment + file download')
-    await page.reload()
-    await page.locator('.answer').waitFor()
+    await refreshLive({ page, btn })
     await send('只回复刚才的结果数字，不要调用工具。')
     await settled(200000)
     console.log('followup', (await page.locator('.answer').last().innerText()).slice(-230))

@@ -12,8 +12,13 @@ export function Dialog({ title, close, children, wide = false }) {
     id = useId()
   useEffect(() => {
     const el = ref.current
+    const previous = document.activeElement
     el.showModal()
-    return () => el.close()
+    return () => {
+      el.close()
+      if (previous?.isConnected && document.activeElement === document.body)
+        previous.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog

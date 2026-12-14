@@ -1,4 +1,4 @@
-// Behavioral checks for Agent Workbench 0.12.1. Run from the unpacked full product
+// Behavioral checks for Agent Workbench 0.12.2. Run from the unpacked full product
 // after npm ci. Only synthetic data on loopback and fresh Chromium profiles.
 // Assertions cover public contracts and one storage write counter.
 import { resolve } from 'node:path'
@@ -352,6 +352,14 @@ try {
       if (refused !== 'CAPABILITY_DRIFT') throw Error('missing drift guard')
       const id = await b.restoreSnapshot(snap.id, { allowCapabilityChanges: true })
       const checkRestored = await exec(b, 'cat /tmp/wb-check')
+      // The fixture intentionally restores the snapshot into a different provider URL.
+      if (!b.historyTransfer().requiresApproval) throw Error('snapshot history was implicitly transferred')
+      const blocked = await b.send('unapproved').then(
+        () => false,
+        (e) => e.code === 'HISTORY_TRANSFER',
+      )
+      if (!blocked) throw Error('snapshot did not block a provider change')
+      await b.configure(b.modelConfig(), { allowHistoryTransfer: true })
       const restored = await run(b, 'resumed')
       const stateAfterRestore = b.getState()
       const modules = b.getModules()
@@ -375,6 +383,7 @@ try {
     )
     const next = requests.find((x) => x.label === 'resumed').request
     data.resumedHasPriorHistory = next.messages.some((m) => m.content === 'before-swap')
+    assert(!requests.some((x) => x.label === 'unapproved'))
     assert.equal(data.before, data.after)
     assert.equal(data.afterModel, 'guest\nworkspace')
     assert.equal(data.checkRestored, 'guest')

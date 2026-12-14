@@ -450,6 +450,7 @@ h1 {
   resize: none;
   width: 100%;
   min-height: 46px;
+  max-height: min(180px, 22dvh);
   padding: 3px 7px 8px;
   border: none;
   background: transparent;
@@ -476,6 +477,9 @@ h1 {
   padding: 6px;
   font-size: 13px;
   gap: 6px;
+}
+.modelButton small {
+  white-space: nowrap;
 }
 .modelButton svg:first-child {
   color: #5073cd;
@@ -596,6 +600,9 @@ h1 {
   color: #8898ae;
 }
 .chips {
+  max-height: clamp(36px, 16dvh, 140px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   justify-content: flex-start;
   gap: 6px;
   margin: 0 4px 8px;

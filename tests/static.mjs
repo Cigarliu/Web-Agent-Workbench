@@ -86,7 +86,7 @@ try {
     await d.getByLabel('API 密钥').fill('temporary-test-only')
     await d.getByLabel('连接方式').selectOption('direct')
     await btn('获取模型').click()
-    await d.getByText(/已连接 ·/).waitFor()
+    await d.getByText(/已(?:连接|获取模型) ·/).waitFor()
     await btn('保存设置').click()
     await d.waitFor({ state: 'hidden' })
     await page

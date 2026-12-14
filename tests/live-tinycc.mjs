@@ -1,9 +1,9 @@
+import { liveProfile } from './live-profile.mjs'
 // Real model optional. The math, C program and compiler invocation come from the model.
 import { harness } from './harness.mjs'
 import assert from 'node:assert/strict'
 const model = {
-  endpoint: process.env.MODEL_BASE || 'http://127.0.0.1:18776/v1',
-  model: process.env.MODEL_ID || 'qwen',
+  ...liveProfile(),
   window: 8192,
   output: 1024,
 }
