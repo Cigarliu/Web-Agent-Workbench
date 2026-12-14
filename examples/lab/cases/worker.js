@@ -1,5 +1,8 @@
 import { transaction } from './host.js'
 const products = {
+  ...Object.fromEntries(
+    ['room', 'beat', 'photo', 'prism', 'cafe'].map((key) => [key, () => import('../play/' + key + '.js')]),
+  ),
   warehouse: () => import('./warehouse.js'),
   theatre: () => import('./theatre.js'),
   press: () => import('./press.js'),

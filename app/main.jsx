@@ -280,10 +280,10 @@ function App() {
                 style={{ textDecoration: 'none', color: 'inherit' }}
                 target="_blank"
                 rel="noreferrer"
-                href="./lab/cases/studio.html"
+                href="./lab/play/hub.html"
               >
                 <ChevronRight size={18} />
-                应用实验室<span>调拨、票务与发布</span>
+                应用实验室<span>8 个互动应用</span>
               </a>
               <button className="pref" disabled={locked} onClick={settings}>
                 <Settings2 />

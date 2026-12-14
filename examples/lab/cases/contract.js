@@ -26,8 +26,11 @@ export function validate(fields, args) {
   )
   for (const [k, f] of Object.entries(fields)) {
     const v = args[k]
-    const valid =
-      f.type === 'integer' ? Number.isSafeInteger(v) && v >= f.minimum && v <= f.maximum : f.enum.includes(v)
+    const valid = f.pattern
+      ? typeof v === 'string' && new RegExp(f.pattern).test(v)
+      : f.type === 'integer'
+        ? Number.isSafeInteger(v) && v >= f.minimum && v <= f.maximum
+        : f.enum.includes(v)
     check(valid, 'INVALID_ARGUMENTS', '请核对 ' + k + ' 的值。')
   }
 }

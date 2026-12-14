@@ -12,6 +12,7 @@ export async function assistant(
   hint,
   offlineAction = '使用页面上的本地功能。',
   errorLabels = {},
+  renderAnswer,
 ) {
   $('assistant').innerHTML = `
   <div class="title"><h2>工作区助手</h2><button id="toggle" disabled>卸载扩展</button></div>
@@ -122,9 +123,11 @@ export async function assistant(
     const feed = $('transcript')
     feed.replaceChildren()
     for (const m of messages) {
-      const row = document.createElement('p')
+      const rich = renderAnswer && m.role === 'assistant'
+      const row = document.createElement(rich ? 'div' : 'p')
       row.className = m.role
-      row.textContent = content(m)
+      if (rich) renderAnswer(row, content(m))
+      else row.textContent = content(m)
       if (row.textContent) feed.append(row)
       for (const item of m.results || []) {
         if (item.state !== 'unknown' || !item.operationId) continue

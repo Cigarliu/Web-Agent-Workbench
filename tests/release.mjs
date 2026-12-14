@@ -38,6 +38,9 @@ for (const suite of [
   'terminal-focus',
   'products',
   'product-paths',
+  'play',
+  'play-approval',
+  'play-contention',
   'infrastructure',
   'reliability',
   'consumers',
@@ -73,6 +76,8 @@ if (args.includes('--live')) {
   test('live-mcp')
   if (process.env.WB_LIVE_VISION === '1') test('live-vision')
   for (const app of ['warehouse', 'theatre', 'press', 'recovery']) test('live-products', app)
+  for (const app of ['room', 'beat', 'photo', 'prism', 'cafe', 'conflict', 'denied', 'offline'])
+    test('live-play', app)
 }
 console.log('Target', target, 'platform', process.platform, process.arch, 'Node', process.version)
 const secret = args.includes('--live') && process.env.WB_LIVE_KEY_STDIN === '1' ? readFileSync(0) : null
@@ -90,13 +95,13 @@ for (const [label, command, ...flags] of checks) {
   )
   if (result.status !== 0) {
     console.error('FAILED', label, result.error?.message || result.signal || result.status)
-    failed.push(label === 'live-products' ? label + '-' + flags.at(-1) : label)
+    failed.push(['live-products', 'live-play'].includes(label) ? label + '-' + flags.at(-1) : label)
   }
 }
 console.log(
   JSON.stringify({
     platform: process.platform,
-    checks: checks.map((c) => (c[0] === 'live-products' ? c[0] + '-' + c.at(-1) : c[0])),
+    checks: checks.map((c) => (['live-products', 'live-play'].includes(c[0]) ? c[0] + '-' + c.at(-1) : c[0])),
     failed,
     live: args.includes('--live'),
     upgrade: !!process.env.WB_PREVIOUS,

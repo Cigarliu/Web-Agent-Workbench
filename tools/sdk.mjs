@@ -47,3 +47,14 @@ cpSync('examples/lab', 'site/lab', { recursive: true })
 for (const file of ['minimal.html', 'minimal.js', 'example-mcp.js']) {
   if (existsSync('examples/' + file)) copyFileSync('examples/' + file, 'site/' + file)
 }
+// Formatting belongs to the sample UI. Keep it out of the headless SDK.
+await build({
+  configFile: false,
+  publicDir: false,
+  build: {
+    outDir: 'site/lab/play',
+    emptyOutDir: false,
+    license: { fileName: 'licenses.txt' },
+    lib: { entry: 'tools/answer.js', formats: ['es'], fileName: () => 'rich.js' },
+  },
+})

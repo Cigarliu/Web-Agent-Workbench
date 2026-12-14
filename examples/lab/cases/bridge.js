@@ -57,7 +57,7 @@ export function extension(product, host, ui) {
         ctx.assertActive()
         if (!latest.allow || (product.allowed && !product.allowed(name, ctx.userId))) return false
         if (latest.version !== args.version) throw Object.assign(Error('数据过期'), { code: 'STALE_VERSION' })
-        return ui.confirm(cmd.description, args)
+        return ui.confirm(cmd.description, args, name, ctx.signal)
       },
       run: async (args, ctx) => {
         const fault = ui.takeFault()
@@ -81,6 +81,9 @@ export function extension(product, host, ui) {
   }
   const rules =
     product.skill +
+    (product.interactive
+      ? '用户随时会亲自操作。每轮需要写入前先查询现状，不能沿用上轮的版本号。每次更改后依据最新返回值继续。'
+      : '') +
     ' 所有业务写入都需当前 version，状态和权限可能随时变化。遇到拒绝或版本冲突，向用户解释并保留原请求，未经用户同意不再提交。'
   return {
     id: product.id,

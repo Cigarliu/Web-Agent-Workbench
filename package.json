@@ -1,6 +1,6 @@
 {
   "name": "agent-workbench-web",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -33,6 +33,8 @@
     "test:snapshot-faults": "node tests/snapshot-faults.mjs",
     "test:agent-guest": "node tests/agent-guest.mjs",
     "test:live-shell": "node tests/live-shell.mjs",
+    "test:play": "node --test tests/play.test.mjs && node tests/play.mjs && node tests/play-approval.mjs && node tests/play-contention.mjs",
+    "bundle:play": "node tools/play.mjs",
     "test:release": "node tests/release.mjs",
     "test:reliability": "node tests/reliability.mjs",
     "test:soak": "node tests/soak.mjs",
@@ -49,6 +51,8 @@
     "fflate": "^0.8.2",
     "idb": "^8.0.3",
     "lucide-react": "1.89.0",
+    "micromark": "4.0.3",
+    "micromark-extension-gfm": "3.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

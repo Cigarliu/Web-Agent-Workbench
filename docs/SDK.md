@@ -1,4 +1,4 @@
-# Agent Workbench SDK 0.12.2
+# Agent Workbench SDK 0.12.3
 
 浏览器内的 Agent 运行环境，2026 年 12 月 15 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
 
@@ -66,7 +66,7 @@ try {
 
 调用 SDK 的页面不需要实现 Agent Loop。最小接入入口为 `site/minimal.html`。两个基础示例位于 `site/lab/data.html` 和 `site/lab/map.html`。数据小站用 QuickJS 计算两列非负数文本，支持忽略表头。文本在当前标签页中暂存。场地编辑器按 100 × 60 米平面示意图处理标记，原点位于左上角。两页均可直接操作，无需模型。地图工具和人工操作共用同一写入函数。业务宿主可以独立替换地图与持久化实现。
 
-应用实验室入口为 `site/lab/cases/studio.html`。在地址后分别添加 `?app=warehouse`、`?app=theatre` 或 `?app=press` 可以打开调拨、票务或数据发布。每个应用注入工具、技能和提示词模块。演示账本由 Web Worker 和 IndexedDB 保存。切换到复核员后需要为该角色单独设置模型。演示角色仅用于验证流程，生产系统应由受信宿主鉴别身份、检查授权并保存回执。
+应用实验室入口为 `site/lab/play/hub.html`。添加参数 ?app=room、beat、photo、prism 或 cafe 可进入对应互动应用。每个页面单独设置模型。下方三个业务模拟使用 `site/lab/cases/studio.html`。在地址后分别添加 `?app=warehouse`、`?app=theatre` 或 `?app=press` 可以打开调拨、票务或数据发布。每个应用注入工具、技能和提示词模块。演示账本由 Web Worker 和 IndexedDB 保存。切换到复核员后需要为该角色单独设置模型。演示角色仅用于验证流程，生产系统应由受信宿主鉴别身份、检查授权并保存回执。
 
 ### 作用域和生命周期
 
@@ -509,7 +509,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.2/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.2/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.3/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.3/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
 2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.2/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
