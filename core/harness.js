@@ -55,7 +55,7 @@ export function toolsFor(browser) {
 }
 // Adapt Unkernel command streams to the official MCP SDK. No tool policy in the turn loop.
 export async function serveTools(ctx, tools) {
-  const server = new Server({ name: 'workbench', version: '0.12.0' }, { capabilities: { tools: {} } })
+  const server = new Server({ name: 'workbench', version: '0.12.1' }, { capabilities: { tools: {} } })
   const active = () => (typeof tools === 'function' ? tools() : tools)
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: active().map(({ name, description, schema, inputSchema: external, network }) => {

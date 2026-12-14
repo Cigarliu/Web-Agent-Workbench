@@ -1,4 +1,4 @@
-# Agent Workbench 0.12.0 架构与维护
+# Agent Workbench 0.12.1 架构与维护
 
 2026 年 12 月 14 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
 

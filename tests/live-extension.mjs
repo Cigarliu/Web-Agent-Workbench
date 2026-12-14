@@ -1,5 +1,6 @@
 // Genuine local inference. Each response must include a value available only via a host call.
 import { harness } from './harness.mjs'
+import { liveProfile } from './live-profile.mjs'
 import assert from 'node:assert/strict'
 import { randomInt } from 'node:crypto'
 const totals = [randomInt(1300, 4000), randomInt(4600, 9800)]
@@ -54,7 +55,7 @@ await harness(async ({ page, site }) => {
         await a.dispose()
       }
     },
-    { totals, model: { endpoint: process.env.MODEL_BASE, model: process.env.MODEL_ID } },
+    { totals, model: liveProfile() },
   )
   console.log(result)
   assert(result[0].process && result[0].process === result[1].process)

@@ -13,11 +13,17 @@ export const defaults = {
   extra: '',
   instructions: '',
 }
+const openCodeGo = 'https://opencode.ai/inference/go/openai/v1'
 export function endpoint(value) {
   const u = new URL(value.trim())
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.hash || u.search)
     throw Error('请填写不含密码、参数和锚点的 HTTP 或 HTTPS 地址。')
   u.pathname = u.pathname.replace(/\/+$/, '').replace(/\/(models|chat\/completions)$/, '') || '/v1'
+  if (
+    u.origin === 'https://opencode.ai' &&
+    ['/zen/go', '/zen/go/v1', '/inference/go', '/inference/go/v1'].includes(u.pathname)
+  )
+    return openCodeGo
   return u.href.replace(/\/+$/, '')
 }
 export function safeSettings(p) {
@@ -128,10 +134,22 @@ export async function relay(signal) {
     return null
   }
 }
-export async function request(p, path, body, signal) {
+export async function request(p, path, body, signal, sessionId) {
   const address = endpoint(p.endpoint)
   const token = p.transport !== 'direct' && (await relay(signal))
   const headers = { Accept: path === 'models' ? 'application/json' : 'text/event-stream' }
+  if (address === openCodeGo && path === 'chat') {
+    if (!token)
+      throw Error(
+        'OpenCode Go 需要由客户端发送会话标识。请用配套启动器并选择自动连接，或配置自己的转发服务。',
+      )
+    if (!sessionId) throw Error('模型请求缺少对话标识。')
+    // Derive a provider-specific public identifier. Never expose the local relay nonce or raw session ID.
+    const digest = await crypto.subtle.digest('SHA-256', enc.encode('opencode-go/' + sessionId))
+    headers['X-OpenCode-Session'] = Array.from(new Uint8Array(digest, 0, 16), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('')
+  }
   if (p.key.trim()) headers.Authorization = 'Bearer ' + p.key.trim()
   if (body) headers['Content-Type'] = 'application/json'
   if (token) Object.assign(headers, { 'X-Workbench': 'client', 'X-Session': token, 'X-Endpoint': address })
@@ -180,15 +198,30 @@ export async function discover(p, signal = new AbortController().signal) {
   p = { ...defaults, ...p }
   const res = await request(p, 'models', null, signal)
   const data = await res.json()
+  const go = endpoint(p.endpoint) === openCodeGo
   const rows = (data.data || [])
-    .filter((m) => typeof m.id === 'string' && m.id)
+    .filter((m) => typeof m.id === 'string' && m.id && (!go || !m.type || m.type === 'chat'))
     .map((m) => ({
       id: m.id,
-      window: [m.context_window, m.context_length, m.top_provider?.context_length, m.max_model_len].find(
-        (v) => Number.isInteger(v) && v > 0 && v <= 16777216,
-      ),
-      output: m.max_output_tokens || m.top_provider?.max_completion_tokens,
-      vision: m.vision ?? m.architecture?.input_modalities?.includes('image'),
+      window: [
+        m.context_window,
+        m.context_length,
+        m.top_provider?.context_length,
+        m.max_model_len,
+        go && m.limit?.context,
+      ].find((v) => Number.isInteger(v) && v > 0 && v <= 16777216),
+      output:
+        m.max_output_tokens ||
+        m.top_provider?.max_completion_tokens ||
+        (go && Number.isInteger(m.limit?.output) && m.limit.output > 0 ? m.limit.output : undefined),
+      vision:
+        m.vision ??
+        m.architecture?.input_modalities?.includes('image') ??
+        (go && Array.isArray(m.modalities?.input)
+          ? m.modalities.input.some(
+              (value) => typeof value === 'string' && (value === 'image' || value.startsWith('image/')),
+            )
+          : undefined),
     }))
   if (!rows.length) throw Error('未发现可用模型，可直接填写模型 ID。')
   return rows
@@ -286,6 +319,7 @@ export async function modelCommand(ctx, active) {
       'chat',
       wireBody(profile, req, images),
       AbortSignal.any([ctx.signal, controller.signal]),
+      active.sessionId,
     )
     if (!response.headers.get('content-type')?.includes('text/event-stream'))
       throw Error('服务未返回流式对话，请启用 OpenAI 兼容 SSE。')

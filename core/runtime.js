@@ -474,7 +474,13 @@ export class Runtime {
     const c = this.channel
     const deferred = Promise.withResolvers()
     deferred.promise.catch(() => {})
-    const active = (this.active = { ...deferred, images, profile, controller: new AbortController() })
+    const active = (this.active = {
+      ...deferred,
+      images,
+      profile,
+      sessionId: this.t.id,
+      controller: new AbortController(),
+    })
     try {
       if (compact) await c.request('compact')
       else {

@@ -4,6 +4,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -22,6 +23,15 @@ import (
 )
 
 const maxBody = 32 << 20
+const version = "0.12.1"
+const goEndpoint = "https://opencode.ai/inference/go/openai/v1"
+
+func modelProxy(req *http.Request) (*url.URL, error) {
+	if req.URL.Scheme == "https" && os.Getenv("WB_MODEL_ENV_PROXY") == "1" {
+		return http.ProxyFromEnvironment(req)
+	}
+	return nil, nil
+}
 
 type local struct {
 	gateway     gateway
@@ -36,7 +46,7 @@ func newLocal(host, dir string) *local {
 		panic(err)
 	}
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.Proxy = nil
+	t.Proxy = modelProxy
 	t.ResponseHeaderTimeout = 5 * time.Minute
 	return &local{gateway{}, host, base64.RawURLEncoding.EncodeToString(key), http.FileServer(http.Dir(dir)), &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
@@ -139,6 +149,17 @@ func (s *local) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 		req.Header.Set("Authorization", auth)
 	}
+	if target := u.String(); target == goEndpoint+"/chat/completions" || target == goEndpoint+"/models" {
+		req.Header.Set("User-Agent", "Agent-Workbench/"+version)
+		if method == "POST" {
+			session := r.Header.Get("X-OpenCode-Session")
+			if _, err := hex.DecodeString(session); len(session) != 32 || err != nil {
+				http.Error(w, "Missing conversation identifier", http.StatusBadRequest)
+				return
+			}
+			req.Header.Set("X-OpenCode-Session", session)
+		}
+	}
 	resp, e := s.transport.Do(req)
 	if e != nil {
 		http.Error(w, "连接模型服务失败，请检查服务地址、网络及证书。", 502)
@@ -191,7 +212,7 @@ func main() {
 	}
 	addr = ln.Addr().String()
 	home := "http://" + addr + "/"
-	fmt.Printf("Agent Workbench 0.12.0   %s\nKeep this window open. Ctrl+C to close.\n", home)
+	fmt.Printf("Agent Workbench %s   %s\nKeep this window open. Ctrl+C to close.\n", version, home)
 	if *open {
 		var cmd *exec.Cmd
 		switch runtime.GOOS {

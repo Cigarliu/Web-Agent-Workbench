@@ -1,4 +1,4 @@
-// Behavioral checks for Agent Workbench 0.12.0. Run from the unpacked full product
+// Behavioral checks for Agent Workbench 0.12.1. Run from the unpacked full product
 // after npm ci. Only synthetic data on loopback and fresh Chromium profiles.
 // Assertions cover public contracts and one storage write counter.
 import { resolve } from 'node:path'

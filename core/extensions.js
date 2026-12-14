@@ -171,7 +171,7 @@ export async function connectMCP(server, key, kernel, lifetime) {
     import('@modelcontextprotocol/sdk/validation/cfworker'),
   ])
   const client = new Client(
-    { name: 'workbench', version: '0.12.0' },
+    { name: 'workbench', version: '0.12.1' },
     { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   )
   const life = new AbortController()

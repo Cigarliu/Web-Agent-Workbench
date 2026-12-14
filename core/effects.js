@@ -187,7 +187,11 @@ async function inspect(w, job, { operationId }, signal, ensure) {
     row = await checkOperation(w, operationId, signal, false, ensure)
   } catch (e) {
     ensure()
-    if (e?.code === 'OPERATION_NOT_FOUND') throw failure('OPERATION_NOT_FOUND', '当前会话没有这笔操作。')
+    if (e?.code === 'OPERATION_NOT_FOUND')
+      throw failure(
+        'OPERATION_NOT_FOUND',
+        '当前会话没有这个编号。用 write_status({}) 列出本会话待核实的原编号。查不到编号不能判定写入失败，请勿重发写入。',
+      )
     if (e?.code === 'CAPABILITY_DRIFT') throw failure('CAPABILITY_DRIFT', '请宿主恢复原工具版本后核对。')
     throw failure('CHECK_FAILED', '核对失败，原记录保持不变。请交由宿主核对，不要重发。')
   }

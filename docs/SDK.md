@@ -1,6 +1,15 @@
-# Agent Workbench SDK 0.12.0
+# Agent Workbench SDK 0.12.1
 
 浏览器内的 Agent 运行环境，2026 年 12 月 14 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
+
+## 使用 OpenCode Go
+
+1. 使用本版自带的启动器，连接方式选自动。模型地址填 `https://opencode.ai/inference/go/openai/v1`，在模型设置里输入自己的 Go 密钥。
+2. 获取模型并选择支持工具调用的对话模型，例如 `deepseek-v4.1-flash`。核对服务给出的上限，按需要调整上下文与最大输出。能列出模型只表示获取了目录，仍需发起实际请求验证账户权限。
+3. 对话请求由启动器标识客户端。SDK 根据本地对话编号派生同一对话稳定的匿名标识，不向服务发送工作区名称或本地会话票据。仅部署静态 SDK 时可接自己的兼容转发服务，按 [OpenCode Go 要求](https://opencode.ai/docs/console/go/#where-can-i-use-it) 设置客户端和会话请求头。
+
+默认启动器直接连接模型服务。如部署环境要求通过系统配置的 HTTPS 代理访问模型，可在启动前设置 `WB_MODEL_ENV_PROXY=1` 和 `HTTPS_PROXY`。仅对启动器转发的 HTTPS 模型请求生效，遵循 `NO_PROXY`，不会开启虚拟机外网。请使用可信代理。
+
 
 ## 先跑一次
 
@@ -498,8 +507,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.0/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.0/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
-2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.0/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.1/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.1/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.1/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
 

@@ -1,8 +1,17 @@
-# Agent Workbench 0.12.0
+# Agent Workbench 0.12.1
 
-2026 年 12 月 14 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
+2026 年 12 月 15 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
 
 浏览器内运行 Alpine Linux，原生 AgentC 负责对话和工具调用。它能读写对话里的文件、运行 Shell、QuickJS 或 TinyCC、绘制数据图表和展示静态作品。每个对话都有自己的工作区。这个版本不加载任何行业模块。
+
+## 使用 OpenCode Go
+
+1. 使用本版自带的启动器，连接方式选自动。模型地址填 `https://opencode.ai/inference/go/openai/v1`，在模型设置里输入自己的 Go 密钥。
+2. 获取模型并选择支持工具调用的对话模型，例如 `deepseek-v4.1-flash`。核对服务给出的上限，按需要调整上下文与最大输出。能列出模型只表示获取了目录，仍需发起实际请求验证账户权限。
+3. 对话请求由启动器标识客户端。SDK 根据本地对话编号派生同一对话稳定的匿名标识，不向服务发送工作区名称或本地会话票据。仅部署静态 SDK 时可接自己的兼容转发服务，按 [OpenCode Go 要求](https://opencode.ai/docs/console/go/#where-can-i-use-it) 设置客户端和会话请求头。
+
+默认启动器直接连接模型服务。如部署环境要求通过系统配置的 HTTPS 代理访问模型，可在启动前设置 `WB_MODEL_ENV_PROXY=1` 和 `HTTPS_PROXY`。仅对启动器转发的 HTTPS 模型请求生效，遵循 `NO_PROXY`，不会开启虚拟机外网。请使用可信代理。
+
 
 ## 从仓库开始
 

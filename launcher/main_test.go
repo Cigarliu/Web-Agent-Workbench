@@ -122,3 +122,67 @@ func TestLease(t *testing.T) {
 		t.Fatal("failed to revoke")
 	}
 }
+
+type providerRoundTrip func(*http.Request) (*http.Response, error)
+
+func (run providerRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return run(r) }
+
+func TestOpenCodeRelay(t *testing.T) {
+	const host = "127.0.0.1:8796"
+	const sid = "a1234567891234567891234567891234"
+	l := newLocal(host, t.TempDir())
+	for _, c := range []struct {
+		base, path, id string
+		code           int
+		official       bool
+	}{
+		{goEndpoint, "chat", sid, 200, true},
+		{goEndpoint, "models", sid, 200, true},
+		{goEndpoint, "chat", "", 400, true},
+		{goEndpoint, "chat", strings.Repeat("X", 32), 400, true},
+		{"https://opencode.ai.example/inference/go/openai/v1", "chat", sid, 200, false},
+		{"https://example.org/v1", "chat", sid, 200, false},
+		{"http://opencode.ai/inference/go/openai/v1", "chat", sid, 200, false},
+	} {
+		sent := false
+		l.transport.Transport = providerRoundTrip(func(r *http.Request) (*http.Response, error) {
+			sent = true
+			if r.Header.Get("X-Session") != "" || r.Header.Get("Cookie") != "" {
+				t.Fatal("private local header leaked")
+			}
+			if c.official != (r.Header.Get("User-Agent") == "Agent-Workbench/"+version) {
+				t.Fatal("client identity")
+			}
+			expected := ""
+			if c.official && c.path == "chat" {
+				expected = sid
+			}
+			if r.Header.Get("X-OpenCode-Session") != expected {
+				t.Fatal("unexpected routing id")
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("ok"))}, nil
+		})
+		req := httptest.NewRequest("POST", "/_wb/"+c.path, strings.NewReader("{}"))
+		req.Host = host
+		req.Header.Set("Origin", "http://"+host)
+		req.Header.Set("X-Workbench", "client")
+		req.Header.Set("X-Session", l.nonce)
+		req.Header.Set("X-Endpoint", c.base)
+		req.Header.Set("X-OpenCode-Session", c.id)
+		rec := httptest.NewRecorder()
+		l.ServeHTTP(rec, req)
+		if rec.Code != c.code || sent != (c.code == 200) {
+			t.Error("unexpected dispatch", rec.Code, c)
+		}
+	}
+}
+
+func TestModelProxyOptIn(t *testing.T) {
+	for _, c := range []struct{ optIn, url string }{{"", "https://example.com/v1"}, {"0", "https://example.com/v1"}, {"1", "http://example.com/v1"}} {
+		t.Setenv("WB_MODEL_ENV_PROXY", c.optIn)
+		r := httptest.NewRequest("POST", c.url, nil)
+		if proxy, err := modelProxy(r); proxy != nil || err != nil {
+			t.Fatal("unexpected proxy")
+		}
+	}
+}
