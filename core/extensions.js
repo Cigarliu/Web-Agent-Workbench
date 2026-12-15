@@ -1,3 +1,4 @@
+import { version } from './build.js'
 import { relay } from './provider.js'
 import { Validator } from '@cfworker/json-schema'
 import { z } from 'zod'
@@ -171,7 +172,7 @@ export async function connectMCP(server, key, kernel, lifetime) {
     import('@modelcontextprotocol/sdk/validation/cfworker'),
   ])
   const client = new Client(
-    { name: 'workbench', version: '0.12.2' },
+    { name: 'workbench', version },
     { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   )
   const life = new AbortController()

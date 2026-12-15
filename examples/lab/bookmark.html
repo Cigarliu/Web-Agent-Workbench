@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>阅读书签 · Agent Workbench</title>
+    <link rel="stylesheet" href="lab.css" />
+    <style>
+      .book {
+        padding: 22px;
+        margin: 24px 0;
+        background: #edf6f3;
+        border-radius: 16px;
+      }
+      #page {
+        color: var(--accent);
+        font-size: 2.2rem;
+        font-weight: 650;
+      }
+      progress {
+        width: 100%;
+        height: 8px;
+        accent-color: var(--accent);
+      }
+      #edit {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      #edit input {
+        display: inline-block;
+        width: 6em;
+        margin: 0 0 0 8px;
+      }
+      #lose {
+        appearance: auto;
+        width: auto;
+        margin: 0 7px 0 0;
+        display: inline;
+        accent-color: var(--accent);
+      }
+      #feedback {
+        display: block;
+        margin: 14px 0;
+        min-height: 1.6em;
+        font-size: 14px;
+      }
+      article details {
+        margin-top: 28px;
+      }
+      article details p {
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="../minimal.html"><img src="../mark.svg" alt="" />原生 HTML</a>
+      <nav><a aria-current="page" href="bookmark.html">阅读书签</a><a href="data.html">数据小站</a></nav>
+    </header>
+    <main>
+      <article>
+        <p class="kicker">扩展入门 · 同一本书</p>
+        <h1>今天读到哪一页？</h1>
+        <p>可以自己记录，也可以让助手代劳。换个对话，书签仍会保留在当前浏览器中。</p>
+        <div class="book" aria-live="polite">
+          <div class="title"><strong>山海之间</strong><small id="revision"></small></div>
+          <div><span id="page">—</span> / <span id="total">—</span> 页</div>
+          <progress id="progress" aria-label="阅读进度"></progress>
+        </div>
+        <form id="edit">
+          <label>已读页码<input id="nextPage" type="number" min="1" step="1" required disabled /></label>
+          <button class="primary" disabled id="save">保存书签</button>
+        </form>
+        <output id="feedback" role="status"></output>
+        <details>
+          <summary>试一试丢失回执</summary>
+          <p>
+            勾选后，请助手换一个页码并确认。书签会保存，但助手收不到结果。点击对话里的「核对回执」，检查页码和版本是否保持不变。
+          </p>
+          <label><input type="checkbox" id="lose" disabled />让助手下一次成功保存后丢失回执</label>
+        </details>
+      </article>
+      <aside id="assistant"></aside>
+    </main>
+    <script type="module" src="./bookmark.js"></script>
+  </body>
+</html>

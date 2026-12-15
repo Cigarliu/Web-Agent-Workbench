@@ -1,6 +1,8 @@
-# Agent Workbench 0.12.4 架构与维护
+# Agent Workbench 0.12.5 架构与维护
 
 2026 年 12 月 15 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
+
+只接应用时先读 [定位与分工](./OVERVIEW.md)，再用 [扩展实战](./EXTENSION-GUIDE.md) 验证写入。接口见 [SDK 参考](./SDK.md)。本文提到的 `core/`、`examples/`、`tools/` 和 `tests/` 是完整源码路径。独立包中使用 `site/sdk/`、`site/runtime/` 和 `site/lab/` 即可运行。
 
 ## 依赖方向
 
@@ -36,7 +38,93 @@ flowchart TD
 | 文件与报告 | core/files.js 处理普通文件、命名、容量、快照与安全预览。core/visual.js 只产生经过检查的报告数据。完整 UI 用 json-render、Vega-Lite 与 Canvas 试绘。HTML 示例无需加载这些视图库。 |
 | 网络与启动器 | core/network.js 管理当前会话网络选项和设备。launcher 目录中的 Go 程序仅绑定本机 IPv4 回环，提供静态文件、可选的模型或 MCP 转发和 Wisp 出站网关。无宿主机 Shell、任务队列和持久会话存储。 |
 
+## 从打开页面到释放实例
+
+`createAgent(options)` 返回已打开的实例。若需显示加载、占用和失败界面，可用 `new AgentHost(options)` 先订阅再 `open()`。下图按主路径展示 `getState().phase`。收尾时也可以对正在打开、运行或变更中的实例调用 `dispose()`。
+
+```mermaid
+stateDiagram-v2
+  [*] --> created
+  created --> opening : open
+  opening --> blocked : 工作区占用
+  opening --> failed : 恢复或装配失败
+  opening --> ready : 初始化完成
+  ready --> running : 任务执行
+  running --> ready : 收尾完成
+  ready --> changing : 切换或上传
+  changing --> ready : 变更结束
+  ready --> disposing : dispose
+  blocked --> disposing
+  failed --> disposing
+  disposing --> disposed
+  disposed --> [*]
+```
+
+| 信号 | 接入代码应做什么 | 容易误判的地方 |
+| --- | --- | --- |
+| `ready` | 主动读取状态、配置和 `capabilities()` | 恢复完毕时，模型连通性仍需单独验证。虚拟机可以尚未启动 |
+| `blocked` | 提示关闭同分区的另一个页面，释放当前实例后重新连接 | 自动生成一套新 ID 会让用户以为历史消失 |
+| `failed` | 显示真实原因，处理配置、存储或扩展冲突后重建实例 | 跳过失败的扩展继续开放业务写入会引入歧义 |
+| `running` 或 `changing` | 让用户看见进度，停用冲突操作，处理 API 的忙碌错误 | `ready` 布尔值可以仍为真，判断空闲请看 `phase` |
+| `disposing` | 停止发起操作，等待 `dispose()` 结束再打开同分区 | 页面退出时浏览器可能不等待异步保存，重要数据应主动 `commit()` 并备份 |
+
+### 界面订阅与事件
+
+界面拿到实例后立即渲染一次。`subscribe` 的回调不带状态参数，变化时重新调用 `getState()`。`onEvent` 适合进度和诊断，监听器只能收到注册以后的事件。若要捕获打开时的 `ready`，在选项中传 `onEvent`，或在 `open()` 前注册。离开视图时两处都要取消订阅。视图和实例各有自己的生命周期。
+
+```js
+function connectView(agent, render, track) {
+  const paint = () => render(agent.getState())
+  const offState = agent.subscribe(paint)
+  const offEvent = agent.onEvent(e => {
+    if (e.type === 'settled') track(e.sessionId, e.message.operationSummary.status)
+  })
+  paint()
+  return () => {
+    offState()
+    offEvent()
+  }
+}
+```
+
+| 要观察的事 | 公开信号 | 注意 |
+| --- | --- | --- |
+| 这一轮从哪开始 | `run-started`、`sessionId`、`runId`、`sequence` | 切换对话后不要把旧事件追加到新消息。顺序号用于同一实例内的事件排序 |
+| 流式增量与呈现 | `agent`、`part`、状态中的消息 | 界面用状态刷新正文，避免又把增量拼一次。保留原始空白和标点 |
+| 宿主工具结果 | `tool-result`、结果中的 `operationSummary` | 只覆盖宿主工具语义，Shell、普通 MCP 副作用另行核实 |
+| 一轮结束与保存 | `settled`、`saveState`、`durableRevision` | 消息结束不代表本地存盘成功，也不能证明远端写入成功 |
+| 能力变化 | `capabilities` 事件与 `capabilities()` | 启动后先读清单。动态更新的 `staged` 表示等待原生引擎，`applied` 表示已经应用。`engine === null` 时无活跃的原生清单 |
+
 ## 一轮对话的数据流
+
+以「帮我把书签改到第 42 页」为例。下图展示一种可能的调用顺序。是否查询、是否调用工具、是否继续询问由模型和 AgentC 在当前上下文中决定。业务代码只在工具边界检查请求。
+
+```mermaid
+sequenceDiagram
+  participant UI as 页面
+  participant S as 浏览器 SDK
+  participant A as AgentC
+  participant M as 模型服务
+  participant H as 阅读器
+  UI->>S: send 消息和附件
+  S->>A: 恢复上下文并提交本轮
+  loop 需要下一次模型响应
+    A->>S: 请求模型
+    S->>M: 通过配置的传输发送请求
+    M-->>S: 流式响应
+    S-->>A: 转发响应流
+    opt 选择宿主工具
+      A->>S: 工具名和参数
+      S->>H: 参数校验后交给宿主授权和执行
+      H-->>S: 业务结果或待核对状态
+      S-->>A: 可交给模型的结果
+    end
+    S-->>UI: 状态变化与工具事件
+  end
+  A-->>S: 本轮结束
+  S-->>UI: 完整消息和操作摘要
+  UI->>S: commit 等待保存
+```
 
 1. UI 提交文字和浏览器 File。SDK 校验文件、解决同名冲突、提交草稿和附件快照，建立本轮运行标识。UI 不用选择会话 ID、上传到专用服务器或维护模型历史。
 2. 首次需要 Linux 时，SDK 启动 Worker。/input 与 /wb 只读，/workspace 和 /history 可写。后两者分别保存当前文件和 AgentC 会话。人工终端与模型共用同一个会话的虚拟机。
@@ -44,6 +132,27 @@ flowchart TD
 4. read、write、edit、bash、ls、find 和 grep 是原生工具。MCP、文件计算、可视化或应用注入的函数均可按需组合。页面按快照和事件更新，不靠识别用户的关键词来选择工具。
 5. AgentC 报告结束后读取 get_state 并保存新 JSONL。失败轮次保留界面记录，续聊用最近完整的上下文。文件副作用可能已生效。文件卡打开的是当前路径的内容，报告保存当时的数据。
 6. 停止任务会终止本会话的虚拟机和进程。切换会话或页面隐藏时尝试保存，异常关页可能丢失最近变化。详情见 [SDK 接入说明](SDK.md)。
+
+### 写入状态由谁确认
+
+以书签扩展为例，阅读器负责保存「页码、业务版本、该操作的原始回执」。SDK 记录调用方、工具版本、操作 ID、状态和可用于核对的结果。两者之间没有跨系统事务。模型收到的工具输出只用于继续推理。
+
+```mermaid
+flowchart TD
+  A["请求保存书签"] --> B{"通过校验和授权"}
+  B -->|否| C["未执行业务写入"]
+  B -->|是| D["记录操作 ID 与待确认状态"]
+  D --> E["宿主检查业务版本并提交"]
+  E -->|收到有效回执| F["committed"]
+  E -->|确认未生效| G["not_committed"]
+  E -->|中断或缺失回执| H["unknown"]
+  H --> I["按原操作 ID 查询"]
+  I -->|找到回执| F
+  I -->|已证明没有提交| G
+  I -->|证据不足| J["保留待核对状态"]
+```
+
+`reconcileOperation` 只查原操作。实现核对接口时应返回历史回执，保留当前业务对象的最新值。即使用户后来把页码改为 50，也应能查到当时保存 42 的那次操作。产品端应分开展示历史回执和当前业务状态。
 
 ## AgentC 进程边界
 

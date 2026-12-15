@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
+import { version } from '../core/build.js'
 import { gunzipSync } from 'node:zlib'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
@@ -26,7 +27,9 @@ const proc = win
   ? spawn('.\\workbench.exe', ['-port', '0'])
   : spawn('./start.sh', ['-port', '0', '-open=false'])
 try {
-  const home = (await once(proc.stdout, 'data'))[0].toString().match(/http:\S+/)[0]
+  const startup = (await once(proc.stdout, 'data'))[0].toString()
+  assert(startup.startsWith('Agent Workbench ' + version + ' '))
+  const home = startup.match(/http:\S+/)[0]
   const get = (path, options) => fetch(home + path, options)
   const first = await get('')
   assert.equal(first.status, 200)

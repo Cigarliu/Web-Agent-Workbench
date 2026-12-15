@@ -18,7 +18,10 @@ function add(path, source = path) {
   }
   if (!stats.isFile() || /\.env|\.pem|\.key|\.log|\.gguf|\.bak|\.jsonl/.test(path))
     throw Error('Unexpected file: ' + path)
-  const buffer = readFileSync(source)
+  const raw = readFileSync(source)
+  // The API reference doubles as the standalone archive's entry point, one level above docs/.
+  const buffer =
+    sdkOnly && path === 'README.md' ? Buffer.from(raw.toString('utf8').replaceAll('](./', '](docs/')) : raw
   const mode =
     path.endsWith('.sh') || path === 'workbench-linux' || path === 'site/runtime/agentc' ? 0o100755 : 0o100644
   files[product + '/' + path] = [
@@ -33,6 +36,7 @@ if (sdkOnly) {
 }
 for (const p of sdkOnly
   ? [
+      'docs',
       'site/sdk',
       'site/runtime',
       'site/mark.svg',

@@ -1,11 +1,13 @@
 import { harness } from './harness.mjs'
+import { version as sdkVersion } from '../core/build.js'
 import { once } from 'node:events'
 import http from 'node:http'
 import dgram from 'node:dgram'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const code = readFileSync(new URL('../examples/example-mcp.js', import.meta.url), 'utf8')
-const calls = [],
+const clients = [],
+  calls = [],
   methods = []
 let seq = 0,
   served = 0,
@@ -44,6 +46,7 @@ const tcp = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: r }))
     }
     if (m.method === 'initialize') {
+      clients.push(m.params.clientInfo)
       res.setHeader('Mcp-Session-Id', 'session')
       out({
         protocolVersion: m.params.protocolVersion,
@@ -196,6 +199,7 @@ try {
     console.log('PASS change system prompt + hot install QuickJS stdio MCP + retained VM and native context')
     const remote = { kind: 'http', id: 'remote', url: base + '/mcp', key: 'memory-only' }
     const defs = await invoke('inspectMCP', remote)
+    assert.deepEqual(clients.at(-1), { name: 'workbench', version: sdkVersion })
     version++
     await assert.rejects(invoke('installMCP', remote, defs), /清单/)
     await invoke('installMCP', remote)

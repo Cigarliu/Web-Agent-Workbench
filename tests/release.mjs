@@ -28,6 +28,7 @@ if (args.includes('--go')) {
 }
 if (args.includes('--package') || existsSync(join(target, 'SHA256SUMS'))) test('package')
 for (const suite of [
+  'guides',
   'stream',
   'stream-ui',
   'agent-guest',

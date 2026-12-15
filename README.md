@@ -1,8 +1,16 @@
-# Agent Workbench 0.12.4
+# Agent Workbench 0.12.5
 
 2026 年 12 月 15 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
 
 浏览器内运行 Alpine Linux，原生 AgentC 负责对话和工具调用。它能读写对话里的文件、运行 Shell、QuickJS 或 TinyCC、绘制数据图表和展示静态作品。每个对话都有自己的工作区。通用工作台默认不加载行业模块。
+
+## 0.12.5 接入与示例
+
+第一次嵌入应用，先看 [SDK 定位与分工](docs/OVERVIEW.md)。需要追踪一次对话时看 [架构与数据流](docs/ARCHITECTURE.md)。开发工具看 [扩展实战](docs/EXTENSION-GUIDE.md) 和 [API 参考](docs/SDK.md)。交给编程助手时可直接使用 [AI 接入说明](docs/AI-INTEGRATION.md)。
+
+启动后打开 `/minimal.html`，点击「阅读书签」。同一页能验证手动保存、模型读写、拒绝授权、回执丢失与重新核对。独立 SDK 也包含示例和同一套文档。本版同步了内置 MCP 服务与外部 MCP 客户端握手版本。
+
+从 0.12.4 升级时，先备份重要数据，关闭原页面和启动器，解压到新目录并沿用原浏览器和访问地址。虚拟机运行资源未变。嵌入应用请成套更新 `site/sdk/` 和 `site/runtime/`，不要覆盖自己的业务文件。
 
 ## 0.12.4 对话修复
 
