@@ -23,7 +23,7 @@ import (
 )
 
 const maxBody = 32 << 20
-const version = "0.12.5"
+const version = "0.13.0"
 const goEndpoint = "https://opencode.ai/inference/go/openai/v1"
 
 func modelProxy(req *http.Request) (*url.URL, error) {

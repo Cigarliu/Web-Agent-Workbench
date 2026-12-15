@@ -1,6 +1,6 @@
 {
   "name": "agent-workbench-web",
-  "version": "0.12.5",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -40,12 +40,14 @@
     "test:guides": "node tests/guides.mjs",
     "test:stream": "node --test tests/stream.test.mjs && node tests/stream.mjs && node tests/stream-ui.mjs",
     "test:soak": "node tests/soak.mjs",
-    "test:regression": "node tests/regression.mjs"
+    "test:regression": "node tests/regression.mjs",
+    "test:ui": "node --test tests/ui.test.mjs && node tests/ui.mjs",
+    "test:live-ui": "node tests/live-ui.mjs"
   },
   "dependencies": {
+    "@a2ui/react": "0.17.1",
+    "@a2ui/web_core": "0.18.0",
     "@cfworker/json-schema": "^4.1.1",
-    "@json-render/core": "0.24.0",
-    "@json-render/react": "0.24.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
@@ -64,7 +66,8 @@
     "vega": "^6.2.0",
     "vega-interpreter": "^2.0.0",
     "vega-lite": "6.5.0",
-    "zod": "4.6.7"
+    "zod": "3.25.76",
+    "zod-to-json-schema": "3.25.2"
   },
   "devDependencies": {
     "playwright": "1.65.2",

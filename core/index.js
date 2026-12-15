@@ -1,4 +1,5 @@
 // Public browser SDK. Neither this module nor the engine imports a UI framework.
+import { createSurfaceHost } from './surfaces.js'
 import { checkOperation } from './effects.js'
 import { workspaceScope } from './operations.js'
 import { Workbench } from './workbench.js'
@@ -12,7 +13,7 @@ import { makeRoutes } from './routes.js'
 import { assemble, describe, failure, pinPackage, pinTool } from './capabilities.js'
 export { limits, normalize, discover, endpoint, defaultModules, composePrompt, networkOptions, inspectFile }
 export { size } from './files.js'
-export { blocks, checkedChart } from './visual.js'
+export { blocks, checkedChart, readReport } from './visual.js'
 export { version, unkernelCommit } from './build.js'
 export { fetchRoutes } from './vendor/fetch-routes.js'
 const clone = structuredClone
@@ -70,6 +71,18 @@ export class AgentHost {
       hidden: () => document.hidden,
       event: (e) => this.#event(e),
     })
+    const w = this.#engine
+    w.ui = createSurfaceHost(
+      w,
+      (event, mark) => {
+        this.#guard()
+        if (w.profile.needsKey && !w.profile.key) throw Error('请重新输入模型密钥。')
+        normalize(w.profile)
+        return this.#turn(w, false, undefined, { event, mark })
+      },
+      () => this.#guard(),
+    )
+    this.ui = w.ui.api
   }
   #event(e) {
     const w = this.#engine
@@ -639,11 +652,11 @@ export class AgentHost {
       throw failure('REPLAY_MISMATCH', '此请求来自另一条对话的快照，请先核对原对话的执行结果。')
     return this.#turn(w, false, user)
   }
-  async #turn(w, compact, retry) {
+  async #turn(w, compact, retry, interaction) {
     const transfer = this.historyTransfer()
     if (transfer.requiresApproval)
       throw failure('HISTORY_TRANSFER', '当前会话来自其他模型服务，请新建会话或明确同意携带历史。', transfer)
-    const msg = await w.send(compact, retry)
+    const msg = await w.send(compact, retry, interaction)
     if (!msg) throw Error('未能启动本轮。')
     const data = clone({
       ...msg,
@@ -748,6 +761,7 @@ export class AgentHost {
   async #dispose() {
     this.#life.abort()
     const w = this.#engine
+    w.ui.close()
     w.phase = 'disposing'
     w.emit()
     try {

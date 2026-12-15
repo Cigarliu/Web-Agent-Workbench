@@ -113,8 +113,7 @@ export type WriteState = 'unknown' | 'committed' | 'not_committed'
 export type WriteSuccess = ToolResult & { ok: true; receipt: NonNullable<unknown> }
 export type WriteResult = WriteSuccess | (ToolResult & { ok: false })
 export type Reconciliation =
-  | { state: 'committed'; result: WriteSuccess }
-  | { state: 'unknown' | 'not_committed'; result?: never }
+  { state: 'committed'; result: WriteSuccess } | { state: 'unknown' | 'not_committed'; result?: never }
 export interface ToolOutcome extends ToolResult {
   state: WriteState | 'succeeded' | 'failed'
   /** State of the earlier operation when the retry's arguments do not match. */
@@ -145,8 +144,7 @@ export type Operation = {
   resourceDigest?: string
   idempotencyDigest?: string
 } & (
-  | { state: 'committed'; result: WriteSuccess }
-  | { state: 'unknown' | 'not_committed'; result?: ToolResult }
+  { state: 'committed'; result: WriteSuccess } | { state: 'unknown' | 'not_committed'; result?: ToolResult }
 )
 interface BaseTool<Context extends ToolContext> extends ToolSpec {
   version?: string
@@ -155,13 +153,15 @@ interface BaseTool<Context extends ToolContext> extends ToolSpec {
 }
 type PlainScalar = string | number | boolean | null
 /** Plain read results go to the model. Host-only fields require structured: true. */
-export type PlainToolResult = PlainScalar | (object & {
-  uiData?: never
-  receipt?: never
-  artifactRef?: never
-  // A Promise must match the asynchronous branch so its resolved value is checked.
-  then?: PlainScalar | readonly unknown[] | Record<string, unknown>
-} & ({ modelContent?: never } | { ok?: string | number | null | object }))
+export type PlainToolResult =
+  | PlainScalar
+  | (object & {
+      uiData?: never
+      receipt?: never
+      artifactRef?: never
+      // A Promise must match the asynchronous branch so its resolved value is checked.
+      then?: PlainScalar | readonly unknown[] | Record<string, unknown>
+    } & ({ modelContent?: never } | { ok?: string | number | null | object }))
 export interface ReadTool extends BaseTool<ToolContext> {
   effect?: 'read'
   structured?: false
@@ -190,7 +190,57 @@ export interface Skill {
   body: string
   files?: Record<string, string | Uint8Array>
 }
+export interface UIComponent {
+  readonly name: string
+  readonly usage: string
+}
+export interface UIManifest {
+  protocol: string
+  slots: string[]
+  delivery: 'agent' | 'host'
+  components: (UIComponent & { owner: string; version: string })[]
+}
+export type Scalar = string | number | boolean | null
+export type ComponentNode = { id: string; component: string; [key: string]: unknown }
+export interface SurfaceSummary {
+  surfaceId: string
+  slot: string
+  title: string
+  revision: number
+}
+export type SurfaceReceipt = SurfaceSummary & { state: 'published' | 'removed' }
+export type SurfacePart = SurfaceSummary & { kind: 'surface'; token: string; removed: boolean }
+export type SurfaceState = SurfaceSummary & {
+  token: string
+  sessionId: string
+  runId?: string
+  submitted?: string
+  data: Record<string, Scalar>
+  components: ComponentNode[]
+}
+export type UIAction = Pick<SurfaceSummary, 'surfaceId' | 'revision'> & {
+  sessionId: string
+  name: string
+  sourceComponentId: string
+  label: string
+  context: Record<string, Scalar>
+}
+export type SurfaceInput = { surfaceId: string; slot?: string; data?: Record<string, Scalar> } & (
+  | { title: string; components: ComponentNode[]; revision?: undefined; replace?: boolean }
+  | { title?: string; components?: ComponentNode[]; revision: number; replace?: boolean }
+)
+export type SlotTarget = string | Element
+export type SurfaceBinding = { dispose(): void }
+export interface SurfaceHost {
+  list(): SurfaceSummary[]
+  inspect(surfaceId: string): SurfaceState | undefined
+  publish(input: SurfaceInput): SurfaceReceipt
+  remove(surfaceId: string, revision: number): SurfaceReceipt
+  mount(slots: Record<string, SlotTarget>): SurfaceBinding
+  attach(target: SlotTarget, part: SurfacePart): SurfaceBinding
+}
 export interface Extension {
+  ui?: { components?: readonly UIComponent[]; adapter?: object }
   id: string
   version: string
   requires?: Record<string, string>
@@ -206,6 +256,7 @@ export interface Binding {
   dispose(): Promise<boolean>
 }
 export interface Manifest {
+  ui?: UIManifest
   packages: { id: string; version: string; requires: Record<string, string> }[]
   tools: { name: string; owner: string; version: string; effect: 'read' | 'write' }[]
   skills: { name: string; description: string; owner: string }[]
@@ -248,14 +299,23 @@ export type Preview = { path: string } & (
   | { kind: 'html' | 'text' | 'markdown'; text: string; characters: number }
   | { kind: 'image'; url: string; width: number; height: number }
 )
-export type Report = {
+export type ReportBlock =
+  | { type: 'text'; body: string }
+  | { type: 'metric'; label: string; value: number | string; note?: string }
+  | { type: 'chart'; spec: Record<string, unknown> }
+  | { type: 'table'; columns: string[]; rows: Scalar[][] }
+export type Report = { title: string; source?: string; blocks: ReportBlock[] }
+/** Available when opening a conversation saved by an older release. */
+export type LegacyReport = {
   root: string
   elements: Record<string, { type: string; props: Record<string, unknown>; children: string[] }>
 }
+export function readReport(input: unknown): Report
 export type Part =
+  | SurfacePart
   | { kind: 'text'; text: string }
   | { kind: 'file' | 'artifact'; path: string; size: number; stamp?: string }
-  | { kind: 'report'; spec: Report; reportId?: string }
+  | { kind: 'report'; spec: Report | LegacyReport; reportId?: string }
 export type Step = {
   name: string
   id?: string
@@ -266,6 +326,7 @@ export type Step = {
   started?: number
 }
 export type UserMessage = {
+  interaction?: UIAction
   role: 'user'
   text: string
   attached: string[]
@@ -348,6 +409,8 @@ export type State = ResolvedScope & {
   warning: string
 }
 export type AgentEvent = ResolvedScope & { sequence: number; sessionId: string; runId?: string } & (
+    | { type: 'surface'; surface: SurfaceSummary; action: 'create' | 'update' | 'remove' }
+    | { type: 'ui-action'; action: UIAction }
     | { type: 'run-started'; runId: string }
     | { type: 'tool-result'; result: ToolOutcome; runId: string }
     | { type: 'capability-drift'; snapshotId: string; previous: Manifest; current: Manifest }
@@ -393,6 +456,7 @@ export interface Terminal {
   close(): Promise<void>
 }
 export class AgentHost {
+  readonly ui: SurfaceHost
   constructor(options?: Options)
   open(): Promise<this>
   getState(): State

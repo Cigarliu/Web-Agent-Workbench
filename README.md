@@ -1,8 +1,16 @@
-# Agent Workbench 0.12.5
+# Agent Workbench 0.13.0
 
 2026 年 12 月 15 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
 
 浏览器内运行 Alpine Linux，原生 AgentC 负责对话和工具调用。它能读写对话里的文件、运行 Shell、QuickJS 或 TinyCC、绘制数据图表和展示静态作品。每个对话都有自己的工作区。通用工作台默认不加载行业模块。
+
+## 0.13.0 · 可选交互界面
+
+完整工作台默认装配 A2UI。可以直接说「给我两个能点的时间选项，等我选完再显示结果」。普通回答仍可使用文字，静态报告和图表保留 `present`。动态界面与图表共用展示组件，UI 不接管业务写入和授权。
+
+独立 SDK 从 `site/sdk/index.js` 启动，只有导入 `site/sdk/ui/index.js` 才加载界面。点击原生示例中的「交互打样」或访问 `/interactive.html`，可离线体验自定义组件、两个挂载位置和本地回调。详见 [A2UI 接入和迁移](docs/A2UI.md)。
+
+从 0.12.5 升级时整套替换 SDK 和运行资源，保持原地址、端口和工作区标识。旧报告可直接查看。自建 UI 的 `part.spec` 和 `validateReport` 请切换到 `readReport(spec).blocks`。完整工作台新增界面能力，恢复旧快照时请核对变更清单。
 
 ## 0.12.5 接入与示例
 

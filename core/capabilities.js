@@ -1,3 +1,4 @@
+import { pinUI, prepareUI } from './surfaces.js'
 import { extensionTools } from './extensions.js'
 import { validateModules, composePrompt } from './prompts.js'
 
@@ -72,6 +73,7 @@ export function pinPackage(p) {
     requires,
     tools,
     skills,
+    ui: pinUI(p.ui),
     prompts: validateModules(p.prompts ?? []),
     mcp: structuredClone(p.mcp ?? []),
     servers: [],
@@ -105,7 +107,12 @@ export function assemble(
   { packages = w.packages, modules = w.modules, servers = w.servers, keys = w.keys } = {},
 ) {
   const items = dependencies(packages)
-  const tools = [...w.options.tools, ...items.flatMap((p) => p.tools)]
+  const ui = prepareUI(items, w.ui, w.caps?.ui)
+  const tools = [
+    ...w.options.tools,
+    ...items.flatMap((p) => p.tools),
+    ...(ui?.tools || []).map((t) => pinTool(t, ui.owner, ui.version)),
+  ]
   const skills = items.flatMap((p) => p.skills)
   const all = servers.concat(items.flatMap((p) => p.servers))
   const activeKeys = new Map([...keys, ...items.flatMap((p) => p.keys)])
@@ -128,6 +135,7 @@ export function assemble(
   composePrompt(prompts, w.network, w.profile.instructions, Object.keys(w.routes))
   extensionTools(all, null, tools)
   return {
+    ui,
     packages: new Map(items.map((p) => [p.id, p])),
     tools,
     skills,
@@ -139,6 +147,7 @@ export function assemble(
 }
 export function describe(c) {
   return {
+    ...(c.ui ? { ui: c.ui.manifest } : {}),
     packages: [...c.packages.values()].map((p) => ({ id: p.id, version: p.version, requires: p.requires })),
     tools: c.tools.map(({ name, owner, version, effect }) => ({ name, owner, version, effect })),
     skills: c.skills.map(({ name, description, owner }) => ({ name, description, owner })),

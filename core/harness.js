@@ -1,3 +1,4 @@
+import { zodToJsonSchema } from 'zod-to-json-schema'
 import { version } from './build.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import {
@@ -6,7 +7,7 @@ import {
   JSONRPCMessageSchema,
 } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { reportSchema, toRender } from './visual.js'
+import { reportSchema, readReport } from './visual.js'
 const encoder = new TextEncoder()
 export function toolsFor(browser) {
   return [
@@ -34,7 +35,7 @@ export function toolsFor(browser) {
         'Show one composed visual answer in the browser. Combine text, metrics, tables and Vega-Lite charts. Choose data/mark/layer/encoding. Provide a source or label demo data. Example: {"title":"Trend","blocks":[{"type":"chart","spec":{"data":{"values":[{"day":"Mon","n":4},{"day":"Tue","n":8}]},"mark":"line","encoding":{"x":{"field":"day","type":"ordinal"},"y":{"field":"n","type":"quantitative"}}}}]}',
       schema: reportSchema,
       async run(args) {
-        const spec = toRender(args)
+        const spec = readReport(args)
         await browser.validateReport?.(spec)
         const shown = await browser.publish({ kind: 'report', spec, reportId: crypto.randomUUID() })
         return {
@@ -65,8 +66,13 @@ export async function serveTools(ctx, tools) {
       // llama.cpp's bounded grammar expands large maxLength/maxItems values.
       // Retain types and required fields. Zod enforces all sizes on invocation.
       const inputSchema = JSON.parse(
-        JSON.stringify(z.toJSONSchema(schema, { target: 'draft-7', io: 'input' }), (key, value) =>
-          ['maxLength', 'maxItems', '$schema'].includes(key) ? undefined : value,
+        JSON.stringify(
+          zodToJsonSchema(schema, {
+            target: 'jsonSchema7',
+            $refStrategy: 'none',
+            removeAdditionalStrategy: 'strict',
+          }),
+          (key, value) => (['maxLength', 'maxItems', '$schema'].includes(key) ? undefined : value),
         ),
       )
       return {

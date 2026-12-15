@@ -1,0 +1,164 @@
+.wb-surface {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  background: #fff;
+  color: #1f2937;
+  margin: 10px 0;
+  border: 1px solid #dce3eb;
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 2px 6px #1c325507;
+  font:
+    14px/1.55 system-ui,
+    'Microsoft YaHei',
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.wb-surface * {
+  box-sizing: border-box;
+}
+.wb-surface > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.wb-surface > header strong {
+  font-size: 15px;
+}
+.wb-surface small,
+.wb-prior {
+  color: #667489;
+  font-size: 12px;
+}
+.wb-surface fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.wb-surface .wb-column,
+.wb-surface .wb-input {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.wb-surface .wb-card {
+  padding: 12px;
+  background: #f6f8fb;
+  border-radius: 10px;
+}
+.wb-surface .wb-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.wb-surface .wb-button {
+  font: inherit;
+  font-weight: 550;
+  border-radius: 9px;
+  padding: 8px 16px;
+  background: #225edb;
+  border: 1px solid transparent;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+  min-height: 39px;
+  transition: background 140ms ease-out;
+}
+.wb-surface .wb-button:hover {
+  background: #124dbd;
+}
+.wb-surface .wb-button.secondary {
+  color: #204373;
+  border-color: #ccd7e6;
+  background: #fff;
+}
+.wb-surface .wb-button.secondary:hover {
+  background: #f5f8ff;
+}
+.wb-surface :focus-visible {
+  outline: 3px solid #90b7ff;
+  outline-offset: 2px;
+}
+.wb-surface :disabled:not(fieldset) {
+  opacity: 0.6;
+  cursor: default;
+}
+.wb-surface .wb-input {
+  gap: 6px;
+}
+.wb-surface input {
+  accent-color: #225edb;
+  margin: 0;
+  font: inherit;
+}
+.wb-surface input[type='text'] {
+  border-radius: 8px;
+  padding: 8px 10px;
+  border: 1px solid #ccd7e6;
+  width: 100%;
+  background: #fff;
+  color: #18283a;
+}
+.wb-surface .wb-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wb-surface output {
+  float: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wb-surface .metric {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+}
+.wb-surface .metric strong {
+  font-size: 21px;
+  line-height: 1.35;
+}
+.wb-surface .fs-scroll-table {
+  overflow-x: auto;
+}
+.wb-surface table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+.wb-surface th,
+.wb-surface td {
+  padding: 7px;
+  border-bottom: 1px solid #e7ebf0;
+}
+.wb-surface p {
+  white-space: pre-wrap;
+  margin: 0;
+}
+.wb-surface [role='alert'] {
+  margin-top: 8px;
+  color: #a32a21;
+}
+.wb-surface .plot {
+  position: relative;
+}
+.wb-surface .plot img {
+  display: block;
+  max-width: 100%;
+}
+.wb-surface .plot a {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: #225edb;
+}
+.wb-surface .plot svg {
+  width: 18px;
+}

@@ -1,7 +1,7 @@
 import { compile } from 'vega-lite'
 import { View, parse, Warn } from 'vega'
 import { expressionInterpreter } from 'vega-interpreter'
-import { checkedChart } from '../sdk/index.js'
+import { checkedChart } from '../core/visual.js'
 // Render in a detached canvas with interpreted expressions and no external resources.
 export async function plot(spec, width = 600) {
   const s = checkedChart(spec)

@@ -6,7 +6,7 @@ export const blocks = {
   metric: z.object({
     type: z.literal('metric'),
     label: z.string().max(100),
-    value: z.union([z.string().max(120), z.number()]),
+    value: z.union([z.string().max(120), z.number().finite()]),
     note: z.string().max(300).optional(),
   }),
   table: z.object({
@@ -143,19 +143,25 @@ export function checkedChart(spec) {
       throw Error('请使用扁平的数据行。')
   return s
 }
-export function toRender(report) {
-  const { title, source, blocks: parts } = reportSchema.parse(report)
-  const spec = {
-    root: 'root',
-    elements: { root: { type: 'Report', props: { title, source }, children: [] } },
+// Public report DTO. Restore old persisted reports at this single compatibility boundary.
+export function readReport(input) {
+  const root = input?.elements?.root
+  if (root?.type === 'Report' && Array.isArray(root.children) && root.children.length <= 32) {
+    input = {
+      title: root.props.title,
+      source: root.props.source,
+      blocks: root.children.map((id) => {
+        if (!Object.hasOwn(input.elements, id)) throw Error('缺少报告内容。')
+        const part = input.elements[id]
+        return { ...part.props, type: part.type }
+      }),
+    }
   }
-  for (const [i, part] of parts.entries()) {
-    const key = 'part' + i
+  const report = reportSchema.parse(input)
+  for (const part of report.blocks) {
     if (part.type === 'chart') part.spec = checkedChart(part.spec)
-    if (part.type === 'table' && part.rows.some((r) => r.length !== part.columns.length))
+    if (part.type === 'table' && part.rows.some((row) => row.length !== part.columns.length))
       throw Error('每行数据需与列数一致。')
-    spec.elements[key] = { type: part.type, props: part, children: [] }
-    spec.elements.root.children.push(key)
   }
-  return spec
+  return report
 }

@@ -60,7 +60,11 @@ if (agent) {
         node.textContent =
           m.role === 'user'
             ? m.text
-            : m.parts.map((p) => p.text || p.path || p.spec?.elements?.root?.props?.title).join('\n') ||
+            : m.parts
+                .map(
+                  (p) => p.text || p.path || p.title || p.spec?.title || p.spec?.elements?.root?.props?.title,
+                )
+                .join('\n') ||
               m.error ||
               '正在处理…'
         return node

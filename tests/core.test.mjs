@@ -13,7 +13,7 @@ import {
 } from '../core/provider.js'
 import { fileAt, loadFs, snapshot, uniqueName, inspectFile, paths } from '../core/files.js'
 import { fresh, recover } from '../core/storage.js'
-import { toRender, checkedChart } from '../core/visual.js'
+import { readReport, checkedChart } from '../core/visual.js'
 import { toolsFor } from '../core/harness.js'
 const bytes = (s) => new TextEncoder().encode(s)
 const model = normalize({ model: ' qwen-test ', key: 'temporary', extra: '{"temperature":0.3}' })
@@ -193,17 +193,17 @@ const spec = {
   layer: [{ mark: 'bar' }, { mark: { type: 'point' } }],
   encoding: { x: { field: 'x', type: 'quantitative' } },
 }
-test('Compose a real catalog tree and reject invalid row widths', () => {
-  const t = toRender({
+test('Validate report data and reject invalid row widths', () => {
+  const t = readReport({
     title: '报告',
     blocks: [
       { type: 'metric', label: '值', value: 4 },
       { type: 'chart', spec },
     ],
   })
-  assert.equal(t.elements.root.children.length, 2)
-  assert.equal(t.elements.part1.props.spec.layer.length, 2)
-  assert.throws(() => toRender({ title: '错', blocks: [{ type: 'table', columns: ['x'], rows: [[1, 2]] }] }))
+  assert.equal(t.blocks.length, 2)
+  assert.equal(t.blocks[1].spec.layer.length, 2)
+  assert.throws(() => readReport({ title: '错', blocks: [{ type: 'table', columns: ['x'], rows: [[1, 2]] }] }))
 })
 test('Static charts reject external data, scripts and unbounded subjects', () => {
   for (const s of [

@@ -1,3 +1,4 @@
+import { shareSDK } from './tools/shared.mjs'
 import { defineConfig } from 'vite'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -14,6 +15,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 1600,
   },
   plugins: [
+    shareSDK('../sdk/'),
     {
       name: 'sdk-in-development',
       apply: 'serve',

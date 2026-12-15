@@ -9,7 +9,7 @@ import { resolve, dirname } from 'node:path'
 
 const home = process.env.WB_HOME || resolve(import.meta.dirname, '..')
 const read = (file) => readFileSync(resolve(home, file), 'utf8')
-const guides = ['OVERVIEW', 'ARCHITECTURE', 'EXTENSION-GUIDE', 'AI-INTEGRATION', 'SDK']
+const guides = ['OVERVIEW', 'ARCHITECTURE', 'EXTENSION-GUIDE', 'AI-INTEGRATION', 'SDK', 'A2UI']
 for (const name of ['README.md', ...guides.map((g) => 'docs/' + g + '.md')]) {
   const md = read(name)
   assert(md.split('\n')[0].includes(version), name + ' should match the SDK')
@@ -20,6 +20,9 @@ for (const name of ['README.md', ...guides.map((g) => 'docs/' + g + '.md')]) {
   }
 }
 const guide = read('docs/EXTENSION-GUIDE.md')
+const uiGuide = read('docs/A2UI.md')
+const choiceHTML = uiGuide.match(/```html\n([^]*?)\n```/)[1]
+const choiceJS = uiGuide.match(/```js\n([^]*?)\n```/)[1]
 const html = guide.match(/```html\n([^]*?)\n```/)[1]
 const js = guide.match(/```js\n([^]*?)\n```/)[1]
 const expected = 'SDK ' + version + ' · 扩展加载与卸载成功 · QuickJS 5050'
@@ -76,6 +79,8 @@ try {
   await harness(async ({ page, site }) => {
     // Preserve the launcher's script policy and cross-origin isolation when serving both snippets.
     for (const [file, body, base] of [
+      ['choose.html', choiceHTML, 'minimal.html'],
+      ['choose.js', choiceJS, 'minimal.js'],
       ['hello.html', html, 'minimal.html'],
       ['hello.js', js, 'minimal.js'],
     ]) {
@@ -84,6 +89,10 @@ try {
         await route.fulfill({ response, body })
       })
     }
+    await page.goto(site + 'choose.html')
+    await page.getByRole('button', { name: '周日下午' }).click()
+    await page.locator('#result').filter({ hasText: '你选择了周日下午' }).waitFor()
+    console.log('PASS extracted A2UI guide HTML + JS, one choice delivered')
     await page.goto(site + 'hello.html')
     const id = (name) => page.locator('#' + name)
     await page.waitForFunction(

@@ -1,3 +1,4 @@
+import { a2ui } from '../ui/index.jsx'
 import { AgentHost } from '../sdk/index.js'
 import { download } from './download.js'
 import { sample } from './demo.js'
@@ -5,6 +6,7 @@ import { sample } from './demo.js'
 // The UI only imports the SDK entry. Selection, locks and file state belong to AgentHost.
 export function createUI() {
   const api = new AgentHost({
+    extensions: [a2ui()],
     async confirmReport(id, signal) {
       const end = performance.now() + 2800
       while (!signal.aborted && performance.now() < end) {
@@ -20,10 +22,10 @@ export function createUI() {
       return false
     },
     validateReport: async (spec) => {
-      for (const node of Object.values(spec.elements)) {
+      for (const node of spec.blocks) {
         if (node.type === 'chart') {
-          const { plot } = await import('./plot.js')
-          await plot(node.props.spec, 540)
+          const { plot } = await import('../ui/plot.js')
+          await plot(node.spec, 540)
         }
       }
     },

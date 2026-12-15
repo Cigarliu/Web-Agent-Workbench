@@ -1,4 +1,4 @@
-# Agent Workbench 0.12.5 架构与维护
+# Agent Workbench 0.13.0 架构与维护
 
 2026 年 12 月 15 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
 
@@ -10,6 +10,9 @@
 flowchart TD
   U["React 工作台"] --> S["浏览器 SDK"]
   H["原生 HTML"] --> S
+  H -->|可选| V["A2UI 适配器"]
+  U --> V
+  V <-->|发布与提交| S
   S <-->|"恢复与保存"| D["IndexedDB"]
   S --> P["提示词与工具目录"]
   S --> K["Unkernel Worker"]
@@ -29,13 +32,14 @@ flowchart TD
 | 边界 | 实现与责任 |
 | --- | --- |
 | 页面 | app/adapter.js、各 React 组件和 examples/minimal.js 只消费 SDK 入口，负责输入、展示、调用接口和用户确认。文件下载由 UI 触发，工作区快照与 ZIP 由核心生成。 |
-| 公开 SDK | core/index.js、core/index.d.ts 封装初始化、锁、页面事件、会话、文件、工具、模型、网络、取消和资源释放。tools/sdk.mjs 单独构建，并拒绝 UI 层和 React、xterm、json-render 等视图依赖。 |
+| 公开 SDK | core/index.js、core/index.d.ts 封装初始化、锁、页面事件、会话、文件、工具、模型、网络、取消和资源释放。tools/sdk.mjs 单独构建，并拒绝 UI 层和 React、xterm、A2UI 等视图依赖。 |
 | 会话 | core/workbench.js、storage.js 负责串行写入、草稿、会话切换、停止与恢复。Web Locks 按来源及 applicationId、userId、workspaceId 限定活动写入者。IndexedDB 数据库 agent-workbench-v7 保留 0.7.0 的记录。 |
 | 提示词 | core/prompts.js 只做模块校验、排序合并、网络状态替换和个人指令追加。默认模块单独维护，可在 UI、SDK 或应用装配时替换。 |
 | 运行与通信 | core/runtime.js、rpc.js 管理 Unkernel Worker、Alpine、文件挂载、AgentC ARM64 进程与 JSONL RPC。默认 1 个虚拟 CPU、288 MiB 来宾内存。启动时检查实际挂载、用户和必需文件。 |
 | 模型 | core/provider.js 负责模型选项、鉴权、视觉输入和 SSE 传输。来宾仅拿到 wb-active 代号与占位密钥。模型目标 URL 和认证头由页面配置决定。 |
 | 工具 | core/harness.js 与 extensions.js 使用官方 MCP SDK。内置工具用 Zod 检查参数，动态工具用 JSON Schema 校验。外部系统应在自己的工具实现中执行权限与版本检查。 |
-| 文件与报告 | core/files.js 处理普通文件、命名、容量、快照与安全预览。core/visual.js 只产生经过检查的报告数据。完整 UI 用 json-render、Vega-Lite 与 Canvas 试绘。HTML 示例无需加载这些视图库。 |
+| 交互 | core/surfaces.js 维护会话、修订号、挂载与提交，公开 SDK 不依赖 DOM 渲染实现。ui/ 负责官方处理器、目录、输入绑定、渲染和工具描述。详见 [交互接入](./A2UI.md)。 |
+| 文件与报告 | core/files.js 处理普通文件、命名、容量、快照与安全预览。core/visual.js 只产生经过检查的报告数据。完整 UI 用 A2UI、Vega-Lite 与 Canvas 试绘。HTML 示例无需加载这些视图库。 |
 | 网络与启动器 | core/network.js 管理当前会话网络选项和设备。launcher 目录中的 Go 程序仅绑定本机 IPv4 回环，提供静态文件、可选的模型或 MCP 转发和 Wisp 出站网关。无宿主机 Shell、任务队列和持久会话存储。 |
 
 ## 从打开页面到释放实例

@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { MarkdownText } from './Markdown'
 import { Orb, Button, formatTime, leaf, copy, count } from './common'
-import { Report } from './Report'
+import { Report, InlineSurface } from './Report'
 import { saveFile, Preview } from './Files'
 import { size } from '../sdk/index.js'
 import { limits } from '../sdk/index.js'
@@ -34,19 +34,26 @@ const names = {
   grep: '搜索内容',
   find: '查找文件',
   mcp__wb__quickjs: '运行 QuickJS',
+  mcp__wb__ui_catalog: '查看交互组件',
+  mcp__wb__ui_inspect: '读取界面状态',
+  mcp__wb__ui_create: '创建交互界面',
+  mcp__wb__ui_update: '更新交互界面',
+  mcp__wb__ui_remove: '移除交互界面',
   mcp__wb__present: '绘制图表与报告',
   mcp__wb__preview_file: '检查并展示文件',
   compact: '压缩上下文',
 }
 export function plain(m) {
   return (
+    m.interaction?.label ??
     m.text ??
     m.parts
       ?.map(
         (p) =>
           p.text ||
           p.path ||
-          p.spec?.elements?.root?.props?.title +
+          p.title ||
+          (p.spec?.title ?? p.spec?.elements?.root?.props?.title ?? '报告') +
             '\n\n\`\`\`json\n' +
             JSON.stringify(p.spec, null, 2) +
             '\n\`\`\`',
@@ -193,9 +200,9 @@ function Bubble({ wb, m, index, open, settings }) {
               </button>
             )
           })}
-          <p>{m.text}</p>
+          <p>{m.interaction?.label ?? m.text}</p>
         </div>
-        <Button label="复制问题" onClick={() => copy(m.text, wb)}>
+        <Button label="复制问题" onClick={() => copy(plain(m), wb)}>
           <Copy />
         </Button>
       </div>
@@ -224,6 +231,8 @@ function Bubble({ wb, m, index, open, settings }) {
       {m.parts.map((p, i) =>
         p.kind === 'text' ? (
           <MarkdownText text={p.text} key={i} />
+        ) : p.kind === 'surface' ? (
+          <InlineSurface key={p.token} api={wb.api} part={p} />
         ) : p.kind === 'report' ? (
           <Report key={i} spec={p.spec} id={p.reportId} />
         ) : (

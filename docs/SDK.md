@@ -1,8 +1,24 @@
-# Agent Workbench SDK 0.12.5
+# Agent Workbench SDK 0.13.0
 
 浏览器内的 Agent 运行环境，2026 年 12 月 15 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
 
 建议按需求选一个入口。第一次接入从 [产品定位与角色](./OVERVIEW.md) 开始，了解运行过程看 [架构和数据流](./ARCHITECTURE.md)，开发工具看 [扩展实战](./EXTENSION-GUIDE.md)，交给编程助手时使用 [AI 接入说明](./AI-INTEGRATION.md)。本页保留完整 API 说明。
+
+## 0.13.0 交互与报告迁移
+
+通过 [交互接入指南](./A2UI.md) 和 `/interactive.html` 体验原生 HTML 接入。`import { a2ui } from './sdk/ui/index.js'` 后，将 `a2ui()` 传入 `extensions`，或通过 `await agent.mount(a2ui())` 热加载。`agent.ui.mount({conversation:'#panel'})` 绑定容器。默认按独立用户输入回传点击。传入 `onAction` 后改由宿主处理。
+
+| 接口 | 用途 |
+| --- | --- |
+| `agent.ui.list()` 和 `inspect(id)` | 当前会话的可用界面摘要和已发布版本 |
+| `agent.ui.publish(input)` 和 `remove(id,revision)` | 发布、按版本修改与移除，返回值含当前修订号 |
+| `agent.ui.mount(slots)` 和 `attach(node,part)` | 指定位置或按会话消息逐条挂载，释放时调用绑定对象的 dispose |
+| `agent.capabilities().ui` | 已安装的组件、工具交付方式及挂载位置 |
+| `agent.onEvent(fn)` | 新增 surface、ui-action 事件及 surface 消息片段 |
+| `readReport(spec)` | 读取新版报告数据和以前的报告结构，返回 title、可选 source 和 blocks |
+| `mountReport(target,spec)` | 可选界面模块提供的原生报告渲染与释放 |
+
+**升级注意**　`present` 工具的输入契约不变。新版消息的 `part.spec` 和试绘回调 `validateReport` 使用经过检查的报告数据。旧记录仍可能带 elements，请通过 `readReport` 统一读取。若曾直接遍历 elements，升级调用方后再部署。旧版无界面接入无需安装交互适配器。类型分别在 `site/sdk/index.d.ts` 和 `site/sdk/ui/index.d.ts`。
 
 ## 0.12.5 接入变化
 
@@ -306,7 +322,7 @@ form.onsubmit = async event => {
 | 命令和终端 | `exec(command,args,options)` 在 /workspace 运行并返回 exitCode、stdout、stderr。选项可传 input、signal、maxBuffer。交互终端用 `openTerminal()`，持续读取 output，调用 write、resize 和 close。 |
 | 生命周期 | 使用同一实例串行提交变更。切换网络或对话会结束当前虚拟机。切换端点、模型、窗口或思考配置会重开 AgentC。重启 Linux 使用 restart()。单页应用卸载时等待 dispose() 释放锁。 |
 
-每次发送时都能省略会话 ID、文件路径和历史。SDK 返回的报告是结构化数据。原生示例只显示标题，完整工作台用 json-render 与 Vega-Lite 绘图。第三方界面可自行渲染 `part.spec`，需要试绘时在创建实例时提供 `validateReport(spec)`。在无渲染器的情况下，工具只报告已发布的数据。
+每次发送时都能省略会话 ID、文件路径和历史。SDK 返回的报告是结构化数据。原生示例只显示标题，完整工作台用 A2UI 与 Vega-Lite 绘图。第三方界面可自行渲染 `part.spec`，需要试绘时在创建实例时提供 `validateReport(spec)`。在无渲染器的情况下，工具只报告已发布的数据。
 
 ### 文件、重试与保存
 
@@ -515,8 +531,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.5/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.5/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
-2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.5/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.13.0/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.13.0/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.13.0/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
 

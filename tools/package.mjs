@@ -42,6 +42,8 @@ for (const p of sdkOnly
       'site/mark.svg',
       'site/lab',
       'site/minimal.html',
+      'site/interactive.html',
+      'site/interactive.js',
       'site/minimal.js',
       'site/example-mcp.js',
       'notices',
@@ -62,6 +64,7 @@ for (const p of sdkOnly
       'docs',
       'notices',
       'app',
+      'ui',
       'core',
       'examples',
       'index.html',
@@ -82,7 +85,7 @@ for (const n of ['agentc', 'alpine.erofs']) {
     throw Error('Build the site before packaging')
 }
 files[product + '/SHA256SUMS'] = Buffer.from(hashes.join(''))
-const result = zipSync(files, { mtime: new Date(2026, 11, 14, 12, 0, 0) })
+const result = zipSync(files, { mtime: new Date(2026, 11, 15, 12, 0, 0) })
 const zip = resolve(process.argv.slice(2).find((p) => p !== '--sdk') || product + '.zip')
 writeFileSync(zip, result)
 console.log(zip, result.length, 'bytes', hashes.length, 'entries with checksums')

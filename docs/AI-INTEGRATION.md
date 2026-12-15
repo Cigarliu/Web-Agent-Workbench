@@ -1,4 +1,4 @@
-# 给编程助手的接入说明 · Agent Workbench SDK 0.12.5
+# 给编程助手的接入说明 · Agent Workbench SDK 0.13.0
 
 适用于 Codex、Claude Code 或接手项目的开发者。让编程助手能在没有历史聊天记录时准确使用随包的 SDK。此文件属于开发资料，无需注入最终用户的系统提示词。
 
@@ -8,6 +8,8 @@
 2. 先读 [产品定位](./OVERVIEW.md) 和 [扩展实战](./EXTENSION-GUIDE.md)，再看 [SDK 参考](./SDK.md) 及 `site/sdk/index.d.ts`。关注数据流和恢复时看 [架构文档](./ARCHITECTURE.md)。
 3. 让它阅读 `site/lab/bookmark-extension.js`、`site/lab/bookmark.js` 和 `site/lab/assistant.js`。独立版中可直接运行这些文件。若是源码检出，先构建，改动写在 `examples/lab/`，类型源文件位于 `core/index.d.ts`。
 4. 只将以下任务说明及具体业务资料交给开发助手。将尖括号内的变量换成项目的真实决定。
+
+需要可点击的界面时，先查看 [A2UI 接入指南](./A2UI.md)、`site/interactive.js` 和 `site/sdk/ui/index.d.ts`。组件 schema 从交互入口导入 `z`。将业务组件交给扩展包注册。按钮可以回传用户输入，写入需要另走授权、版本和回执流程。禁止将界面状态当成业务事实或写入凭证。自动检查失效按钮、未提交输入、拒绝授权、快照副本和重复点击。
 
 ## 可复制的任务说明
 

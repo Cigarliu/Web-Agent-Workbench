@@ -212,7 +212,7 @@ try {
       await page.locator('td').last().waitFor()
       await page.locator('.trace summary').first().click()
       await shot('chart')
-      console.log('PASS real MCP, json-render, layered Vega-Lite, Markdown, model options')
+      console.log('PASS real MCP, A2UI, layered Vega-Lite, Markdown, model options')
       await page.reload()
       await page.locator('.plot img').waitFor()
       await send('继续')

@@ -1,4 +1,4 @@
-export const version = '0.12.5'
+export const version = '0.13.0'
 export const unkernelCommit = '294f21348e98458a950cb2638f836e27114c7e22'
 export const kernelHash = '4e1b620b0d55014098437619847a5771f900851ca80493a6a1df0cb4f87fff19'
 export const agentHash = '10cf0a0071b94673cf24c91b3188f1e1ec1790e802aabfcfeb75f5a2a8c48771'
