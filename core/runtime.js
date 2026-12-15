@@ -4,6 +4,7 @@ import { imageHash, agentHash } from './build.js'
 import kernel from 'unkernel/unkernel.wasm?url&no-inline'
 import { networkDevice } from './network.js'
 import { Connections, extensionTools } from './extensions.js'
+import { skillDisclosure, skillDocument } from './disclosure.js'
 import { Channel } from './rpc.js'
 import { limits, modelCommand, modelError, withAttachments } from './provider.js'
 import { loadFs, validateMount, snapshot, paths, fileAt, inspectFile, asImage, imageType } from './files.js'
@@ -295,11 +296,7 @@ export class Runtime {
     try {
       for (const s of caps.skills) {
         const dir = root + '/' + s.name + '/'
-        this.readonly.writeFile(
-          dir + 'SKILL.md',
-          '---\nname: ' + s.name + '\ndescription: ' + s.description + '\n---\n' + s.body,
-          { mode: 0o444 },
-        )
+        this.readonly.writeFile(dir + 'SKILL.md', skillDocument(s), { mode: 0o444 })
         for (const [f, data] of s.files) this.readonly.writeFile(dir + f, data, { mode: 0o444 })
       }
       this.tools = tools
@@ -441,6 +438,7 @@ export class Runtime {
       proc,
       (e) => {
         if (this.disposed || this.proc !== proc || !this.active) return
+        this.active.disclosure?.observe(e)
         this.cb.event(e)
         if (e.type === 'agent_settled') this.active.resolve(e)
       },
@@ -477,6 +475,7 @@ export class Runtime {
     deferred.promise.catch(() => {})
     const active = (this.active = {
       ...deferred,
+      disclosure: skillDisclosure(this.options.current(), '/wb' + this.skillRoot, this.options.event),
       images,
       profile,
       sessionId: this.t.id,

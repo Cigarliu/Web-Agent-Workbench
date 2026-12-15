@@ -72,14 +72,23 @@ export function defaultModules() {
     },
   ]
 }
-export function composePrompt(modules, network = { mode: 'off' }, instructions = '', routes = []) {
+const skillGuidance =
+  '扩展工具按需提供。每条新用户消息开始时，按需工具均未加载，包括追问和刷新。根据 available_skills 中的描述选择所需技能，用原生 read 读取 location 指向的 SKILL.md，可同时读取多个。下一步直接调用出现的工具。历史记录中的工具若未列出，请重新 read。Shell 和 QuickJS 用于文件和计算，无法加载或调用扩展工具。以本轮回执为准，已获取的结果可复用。'
+
+export function composePrompt(
+  modules,
+  network = { mode: 'off' },
+  instructions = '',
+  routes = [],
+  skillTools,
+) {
   const description =
     network.mode === 'off'
       ? '无外网'
       : network.mode === 'local' && network.targets?.length
         ? '仅可连接已授权的网络目标'
         : '已配置出站网络，连接情况以工具实际返回为准'
-  const s = validateModules(modules)
+  const base = validateModules(modules)
     .filter((m) => m.enabled)
     .map((m) =>
       m.text.replaceAll(
@@ -95,7 +104,8 @@ export function composePrompt(modules, network = { mode: 'off' }, instructions =
     .map((s) => s.trim())
     .filter(Boolean)
     .join('\n\n')
-  if (!s || s.includes('\0') || new TextEncoder().encode(s).length > 65536)
+  const s = skillTools?.size ? base + '\n\n' + skillGuidance : base
+  if (!base || s.includes('\0') || new TextEncoder().encode(s).length > 65536)
     throw Error('请至少启用一段非空提示词，合计不超过 64 KiB。')
   return s
 }

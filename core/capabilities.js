@@ -65,7 +65,18 @@ export function pinPackage(p) {
           (typeof content === 'string' || content instanceof Uint8Array),
         '无效的技能资源。',
       )
-    return { owner: p.id, name: s.name, description: s.description.trim(), body: s.body, files }
+    const skill = { owner: p.id, name: s.name, description: s.description.trim(), body: s.body, files }
+    if (s.tools !== undefined) {
+      check(
+        Array.isArray(s.tools) &&
+          s.tools.length <= tools.length &&
+          new Set(s.tools).size === s.tools.length &&
+          Array.from(s.tools).every((name) => typeof name === 'string' && tools.some((t) => t.name === name)),
+        '技能 ' + s.name + ' 只能关联本扩展内的工具名，且不可重复。',
+      )
+      if (s.tools.length) skill.tools = s.tools
+    }
+    return skill
   })
   return {
     id: p.id,
@@ -114,6 +125,12 @@ export function assemble(
     ...(ui?.tools || []).map((t) => pinTool(t, ui.owner, ui.version)),
   ]
   const skills = items.flatMap((p) => p.skills)
+  const skillTools = new Map()
+  for (const s of skills)
+    for (const tool of s.tools ?? []) {
+      if (!skillTools.has(tool)) skillTools.set(tool, [])
+      skillTools.get(tool).push(s.name)
+    }
   const all = servers.concat(items.flatMap((p) => p.servers))
   const activeKeys = new Map([...keys, ...items.flatMap((p) => p.keys)])
   const prompts = validateModules([...modules, ...items.flatMap((p) => p.prompts)])
@@ -132,13 +149,14 @@ export function assemble(
     }
   }
   check(files <= 4000 && bytes <= 16 * 1024 * 1024, '技能资源超出容量。')
-  composePrompt(prompts, w.network, w.profile.instructions, Object.keys(w.routes))
+  composePrompt(prompts, w.network, w.profile.instructions, Object.keys(w.routes), skillTools)
   extensionTools(all, null, tools)
   return {
     ui,
     packages: new Map(items.map((p) => [p.id, p])),
     tools,
     skills,
+    skillTools,
     all,
     keys: activeKeys,
     prompts,
@@ -150,7 +168,12 @@ export function describe(c) {
     ...(c.ui ? { ui: c.ui.manifest } : {}),
     packages: [...c.packages.values()].map((p) => ({ id: p.id, version: p.version, requires: p.requires })),
     tools: c.tools.map(({ name, owner, version, effect }) => ({ name, owner, version, effect })),
-    skills: c.skills.map(({ name, description, owner }) => ({ name, description, owner })),
+    skills: c.skills.map(({ name, description, owner, tools }) => ({
+      name,
+      description,
+      owner,
+      ...(tools ? { tools: [...tools] } : {}),
+    })),
     servers: c.all.map((s) => ({
       id: s.id,
       enabled: s.enabled,

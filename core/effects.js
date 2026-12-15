@@ -351,6 +351,14 @@ export async function dispatchTool(w, tool, args, signal, parse) {
     let row
     try {
       ensure()
+      // Check the last advertised set before validation, authorization or write bookkeeping.
+      const skills = w.caps.skillTools?.get(t.name)
+      if (skills && !w.vm.active?.disclosure?.advertised(t.name))
+        throw failure(
+          'SKILL_REQUIRED',
+          '此工具尚未加载。使用 read 读取以下任一技能的 SKILL.md，然后按最新工具声明调用。' +
+            skills.join('、'),
+        )
       try {
         parse(args)
       } catch (e) {

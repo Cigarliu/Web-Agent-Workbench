@@ -164,7 +164,13 @@ export class AgentHost {
   }
   previewPrompt(modules = this.#engine.caps?.prompts ?? this.getModules()) {
     const w = this.#engine
-    return composePrompt(modules, w.network, w.profile.instructions, Object.keys(w.routes))
+    return composePrompt(
+      modules,
+      w.network,
+      w.profile.instructions,
+      Object.keys(w.routes),
+      w.caps?.skillTools,
+    )
   }
   open() {
     if (this.#closing) return Promise.reject(failure('DISPOSED', '实例已释放。'))
@@ -313,7 +319,7 @@ export class AgentHost {
       const transfer = this.historyTransfer(profile)
       if (transfer.requiresApproval && !allowHistoryTransfer)
         throw failure('HISTORY_TRANSFER', '模型服务已改变，请先新建会话或明确同意携带历史。', transfer)
-      composePrompt(w.caps.prompts, w.network, profile.instructions, Object.keys(w.routes))
+      composePrompt(w.caps.prompts, w.network, profile.instructions, Object.keys(w.routes), w.caps.skillTools)
       composePrompt(w.savedModules, { mode: 'off' }, profile.instructions)
       await w.configure(profile)
       if (transfer.requiresApproval) {
@@ -535,7 +541,7 @@ export class AgentHost {
     return this.#change(async (w) => {
       const next = networkOptions(input)
       const table = routes === undefined ? w.routes : makeRoutes(routes)
-      composePrompt(w.modules, next, w.profile.instructions, Object.keys(table))
+      composePrompt(w.caps.prompts, next, w.profile.instructions, Object.keys(table), w.caps.skillTools)
       if (next.mode === 'local') {
         const { relay } = await import('./provider.js')
         if (!(await relay(this.#life.signal))) throw Error('此部署没有便携启动器，请指定 Wisp 服务。')
@@ -559,7 +565,7 @@ export class AgentHost {
     return this.#change(async (w) => {
       const next = makeRoutes(routes)
       const names = Object.keys(next)
-      composePrompt(w.modules, w.network, w.profile.instructions, names)
+      composePrompt(w.caps.prompts, w.network, w.profile.instructions, names, w.caps.skillTools)
       await w.flush()
       if (w.warning) throw Error(w.warning)
       await w.reset()
@@ -605,7 +611,7 @@ export class AgentHost {
     const { sessionId } = await this.#snapshotOp('restore', async (w, signal) => {
       const network = networkOptions(options.network)
       const routes = makeRoutes(options.fetchRoutes)
-      composePrompt(w.modules, network, w.profile.instructions, Object.keys(routes))
+      composePrompt(w.caps.prompts, network, w.profile.instructions, Object.keys(routes), w.caps.skillTools)
       return {
         snapshotId: id,
         sessionId: await w.restore(

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>技能与工具 · Agent Workbench SDK</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#162b41;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:32px 22px}a{color:#315ea4;text-decoration:none}small,summary,p{color:#516378}
+h1{font-size:26px;margin:18px 0 2px}h2{font-size:16px;margin:0 0 12px}p{margin:4px 0 16px}
+header,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+section,details{background:white;border:1px solid #dae1ea;border-radius:15px;padding:18px 20px;min-width:0}
+details{margin:20px 0 14px;padding-block:13px}summary,button{cursor:pointer}label{flex:1;min-width:145px;font-size:13px}label:first-child{flex:2}
+details .row{align-items:end;margin-top:12px}input,textarea,button{font:inherit;color:inherit;border:1px solid #cfdae7;background:white;border-radius:9px;padding:8px 11px}
+input,textarea{width:100%;margin-top:4px}textarea{display:block;resize:vertical;margin-bottom:12px}
+button:hover{background:#eef5ff}button[type=submit]{background:#205acb;color:white;border-color:#205acb}button:disabled{opacity:.55;cursor:default}
+button,output{font-size:14px}output{display:block;margin-top:10px;color:#435b7a;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+#feed{max-height:44vh;overflow:auto;overflow-wrap:anywhere}#feed p{color:inherit;margin:0 0 .5rem}#feed article{padding:6px 2px;margin:0 0 12px}
+#feed table{width:100%;border-collapse:collapse;font-size:.94em}#feed th,#feed td{border-bottom:1px solid #dae1ea;text-align:left;padding:5px}#feed pre{white-space:pre-wrap}#feed .user{white-space:pre-wrap;background:#edf4ff;border-radius:12px;padding:10px 14px;margin-left:20px}
+#tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.tile{background:#f5f7fa;border-radius:9px;padding:11px;font-size:14px}.tile b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.tile span{display:block;font-size:12px;color:#586980}.loaded{background:#e3f6ee}.loaded span{color:#146741}
+ol{padding-left:1.6em;max-height:34vh;overflow:auto}li{margin:8px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;font-size:14px}
+@media(max-width:770px){.grid{grid-template-columns:1fr}main{padding:14px}section{padding:15px}.tile{padding:8px}}
+</style>
+<main>
+<header><a href="minimal.html">← SDK 示例</a><small>Agent Workbench · 原生 JavaScript</small></header>
+<h1>技能与工具</h1>
+<p>用自己的模型提问，观察它怎样找到需要的工具。业务数字为本页演示数据，模型请求和工具调用均实际执行。</p>
+<details id="settings" open><summary>连接模型</summary>
+<form id="config" class="row">
+<label>OpenAI 兼容地址<input required type="url" id="address"></label>
+<label>模型 ID<input required id="model"></label>
+<label>密钥，仅当前页<input id="key" type="password" autocomplete="off" placeholder="可选"></label>
+<button type="submit" disabled>应用配置</button>
+</form>
+</details>
+<div class="grid">
+<section>
+<h2>青梅门店</h2>
+<div id="feed" aria-live="polite"></div>
+<form id="ask">
+<textarea rows="3" id="question" aria-label="问题" placeholder="问问仓库或门店…  Enter 发送，Shift + Enter 换行" required></textarea>
+<div class="row"><button type="submit" disabled>发送</button><button id="stop" type="button" disabled>停止</button><button type="button" id="reset" disabled>新对话</button></div>
+</form>
+<output id="status" role="status">正在连接工作台…</output>
+</section>
+<section>
+<h2>本轮工具可见性</h2>
+<small>三个扩展各提供一个只读工具。读取技能后，下一步模型请求会带上相应工具。新一轮重新选择。</small>
+<div id="tiles"></div>
+<button id="change" disabled>模拟入库 10 件</button>
+<ol id="events" aria-live="polite"></ol>
+<small>可见数量含内置工具。大小仅统计工具声明的 UTF-8 字节数。</small>
+</section>
+</div>
+<section style="margin-top:14px"><h2>试着这样问</h2>
+<div id="examples" class="row"><button>查查青梅可售库存。</button><button>库存和预约件数分别是多少？</button><button>刷新一下库存。</button><button>用一句话介绍春天。</button></div>
+<small>点击只会填入问题。试试模拟入库，再问一次最新库存。</small></section>
+</main>
+<script type="module" src="./skills.js"></script>
+</html>

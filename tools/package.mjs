@@ -42,6 +42,8 @@ for (const p of sdkOnly
       'site/mark.svg',
       'site/lab',
       'site/minimal.html',
+      'site/skills.html',
+      'site/skills.js',
       'site/interactive.html',
       'site/interactive.js',
       'site/minimal.js',

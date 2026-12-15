@@ -9,7 +9,7 @@ import { resolve, dirname } from 'node:path'
 
 const home = process.env.WB_HOME || resolve(import.meta.dirname, '..')
 const read = (file) => readFileSync(resolve(home, file), 'utf8')
-const guides = ['OVERVIEW', 'ARCHITECTURE', 'EXTENSION-GUIDE', 'AI-INTEGRATION', 'SDK', 'A2UI']
+const guides = ['OVERVIEW', 'ARCHITECTURE', 'EXTENSION-GUIDE', 'AI-INTEGRATION', 'SDK', 'A2UI', 'SKILLS']
 for (const name of ['README.md', ...guides.map((g) => 'docs/' + g + '.md')]) {
   const md = read(name)
   assert(md.split('\n')[0].includes(version), name + ' should match the SDK')

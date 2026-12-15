@@ -15,7 +15,7 @@ export async function consumer(read: (ctx: ToolContext) => Promise<number>) {
   const extension: Extension = {
     id: 'test',
     version: '1',
-    skills: [{ name: 'inventory', description: '检查库存', body: '使用查询工具。' }],
+    skills: [{ name: 'inventory', description: '检查库存', body: '以新回执为准。', tools: ['count'] }],
     tools: [{
       name: 'count',
       description: '查询数量',
@@ -27,6 +27,8 @@ export async function consumer(read: (ctx: ToolContext) => Promise<number>) {
     }],
   }
   const off = agent.onEvent((event: AgentEvent) => {
+    if (event.type === 'skill-loaded') console.log(event.skill, event.tools)
+    if (event.type === 'tool-visibility') console.log(event.skills, event.total, event.visible, event.schemaBytes)
     if (event.type === 'tool-result') console.log(event.result.operationId, event.result.state)
     if (event.type === 'settled') console.log(event.message.results.map((x) => x.state))
   })

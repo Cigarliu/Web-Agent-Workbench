@@ -188,6 +188,8 @@ export interface Skill {
   name: string
   description: string
   body: string
+  /** Local tool names to disclose after AgentCore reads this skill in the current send(). Unlisted tools stay visible. */
+  tools?: string[]
   files?: Record<string, string | Uint8Array>
 }
 export interface UIComponent {
@@ -259,7 +261,7 @@ export interface Manifest {
   ui?: UIManifest
   packages: { id: string; version: string; requires: Record<string, string> }[]
   tools: { name: string; owner: string; version: string; effect: 'read' | 'write' }[]
-  skills: { name: string; description: string; owner: string }[]
+  skills: { name: string; description: string; owner: string; tools?: string[] }[]
   servers: { id: string; enabled: boolean; locked: boolean; tools: string[] }[]
   prompts: string[]
 }
@@ -412,6 +414,8 @@ export type AgentEvent = ResolvedScope & { sequence: number; sessionId: string; 
     | { type: 'surface'; surface: SurfaceSummary; action: 'create' | 'update' | 'remove' }
     | { type: 'ui-action'; action: UIAction }
     | { type: 'run-started'; runId: string }
+    | { type: 'skill-loaded'; skill: string; tools: string[] }
+    | { type: 'tool-visibility'; skills: string[]; total: number; visible: number; schemaBytes: number }
     | { type: 'tool-result'; result: ToolOutcome; runId: string }
     | { type: 'capability-drift'; snapshotId: string; previous: Manifest; current: Manifest }
     | { type: 'ready'; sessionId: string }

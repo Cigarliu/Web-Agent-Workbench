@@ -1,4 +1,4 @@
-# Agent Workbench 0.13.0 架构与维护
+# Agent Workbench 0.14.0 架构与维护
 
 2026 年 12 月 15 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
 
@@ -215,6 +215,10 @@ flowchart TD
 ```
 
 capabilities.js 组合清单与依赖。effects.js 记录写入意图和回执。extensions.js 管理宿主函数和 MCP 串接。C 进程只见原生工具、受控 MCP 名称、组合后的提示和 Skill 索引。权限检查和数据版本属于宿主工具。业务补问、下一步动作与结束选择都留给模型。网络范围和工具访问不随模型意愿改变。具体事件、错误、迁移和重试语义见 [SDK 接入](SDK.md)。
+
+### 按技能披露工具
+
+`capabilities.js` 在挂载时验证技能到本包工具的引用并生成反向索引。`runtime.js` 每次发送创建独立状态。`disclosure.js` 配对原生读取事件、累积已选工具。`provider.js` 在对外模型请求中投影清单。`effects.js` 在入参解析与写入准备前检查本次已经公布的集合。这样不必在活动轮次内重新挂载 MCP 或重启来宾。详见 [时序和边界](./SKILLS.md)。
 
 ### 动态工具与网络
 

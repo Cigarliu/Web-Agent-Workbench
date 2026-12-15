@@ -424,7 +424,7 @@ export class Workbench {
         network,
         routes,
         prompt: (caps, profile) =>
-          composePrompt(caps.prompts, network, profile.instructions, Object.keys(routes)),
+          composePrompt(caps.prompts, network, profile.instructions, Object.keys(routes), caps.skillTools),
         servers: () => this.servers.filter((m) => !m.needsKey || this.keys.has(m.id)),
       },
       trees,

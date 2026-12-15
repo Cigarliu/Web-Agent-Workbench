@@ -49,7 +49,7 @@ await build({
 })
 if (existsSync('core/index.d.ts')) copyFileSync('core/index.d.ts', 'site/sdk/index.d.ts')
 cpSync('examples/lab', 'site/lab', { recursive: true })
-for (const file of ['interactive.html', 'interactive.js', 'minimal.html', 'minimal.js', 'example-mcp.js']) {
+for (const file of ['skills.html', 'skills.js', 'interactive.html', 'interactive.js', 'minimal.html', 'minimal.js', 'example-mcp.js']) {
   if (existsSync('examples/' + file)) copyFileSync('examples/' + file, 'site/' + file)
 }
 // Formatting belongs to the sample UI. Keep it out of the headless SDK.

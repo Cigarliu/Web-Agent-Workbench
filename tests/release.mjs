@@ -29,6 +29,7 @@ if (args.includes('--go')) {
 if (args.includes('--package') || existsSync(join(target, 'SHA256SUMS'))) test('package')
 for (const suite of [
   'guides',
+  'skills',
   'ui',
   'stream',
   'stream-ui',
@@ -67,6 +68,7 @@ if (process.env.WB_PREVIOUS) test('upgrade', resolve(process.env.WB_PREVIOUS))
 if (args.includes('--live')) {
   if (!process.env.MODEL_BASE || !process.env.MODEL_ID)
     throw Error('Set MODEL_BASE and MODEL_ID for real tests')
+  test('live-skills')
   test('live-ui')
   test('live-ui-app')
   test('live-ui-extension')

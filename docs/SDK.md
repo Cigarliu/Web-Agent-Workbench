@@ -1,8 +1,14 @@
-# Agent Workbench SDK 0.13.0
+# Agent Workbench SDK 0.14.0
 
 浏览器内的 Agent 运行环境，2026 年 12 月 15 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
 
 建议按需求选一个入口。第一次接入从 [产品定位与角色](./OVERVIEW.md) 开始，了解运行过程看 [架构和数据流](./ARCHITECTURE.md)，开发工具看 [扩展实战](./EXTENSION-GUIDE.md)，交给编程助手时使用 [AI 接入说明](./AI-INTEGRATION.md)。本页保留完整 API 说明。
+
+## 0.14.0 技能与按需工具
+
+`Skill.tools?: string[]` 声明需要读取技能才展示的本包工具。模型通过现有 `read` 选择一个或多个技能。下一次推理就能使用这些工具。`agent.listSkills()` 返回对应的工具名，`onEvent` 新增 `skill-loaded` 和 `tool-visibility`。未关联工具维持常驻，旧扩展不需要修改。示例页 `/skills.html` 和 [接口及排障指南](./SKILLS.md) 演示这一过程。
+
+升级时请在同一来源和工作区下配套替换 `site/sdk/` 与 `site/runtime/`，同步更新使用的示例和启动器。保留 0.13.0 的备份。技能映射会纳入快照能力指纹。原生引擎、Linux 镜像及其内存快照格式保持不变。
 
 ## 0.13.0 交互与报告迁移
 
@@ -135,7 +141,7 @@ export async function withExtension(options, extension, use) {
 }
 ```
 
-每个 Skill 由 name、description、body 与可选 files 构成，files 接受相对路径到字符串或 Uint8Array 的映射。原生进程看到索引和只读路径，正文按需读取。启用 Skill 不会授予读写权限。提示词只提供引导。SDK 和 C 端均不根据用户语句决定业务流程。
+每个 Skill 由 name、description、body 与可选 files、tools 构成，files 接受相对路径到字符串或 Uint8Array 的映射。原生进程看到索引和只读路径，正文按需读取。启用 Skill 不会授予读写权限。提示词只提供引导。SDK 和 C 端均不根据用户语句决定业务流程。
 
 ### 写入、重试和展示
 
@@ -314,7 +320,7 @@ form.onsubmit = async event => {
 | 启动 | `createAgent(options?)` 自动获取写入锁，恢复上次对话和配置。首次需要 Linux 才启动。自行管理首屏加载时用 `new AgentHost(options)` 和 `await agent.open()`。 |
 | 对话 | `send(text, { files })` 自动挂载附件，返回 `text`、`files`、`parts`、`steps`。文件路径用 `agent.file(path).bytes` 读取。对话轮数和工具次数没有产品层硬上限。 |
 | 状态 | `subscribe(() => render(agent.getState()))` 订阅变化并返回取消函数，首次画面主动调用一次 render。快照含对话和文件元数据，不含密钥、附加 JSON、附件字节和 Wisp 地址。 |
-| 事件 | `onEvent(fn)` 或构造时传 `onEvent`。类型包括 ready、run-started、agent、part、tool-result、settled、capabilities、capability-drift、snapshot、fetch-routes、network、network-log、error。原生增量位于 `event.event.delta`。有消息重置或工具穿插时，应按快照重绘。 |
+| 事件 | `onEvent(fn)` 或构造时传 `onEvent`。类型包括 ready、run-started、agent、part、tool-result、settled、skill-loaded、tool-visibility、capabilities、capability-drift、snapshot、fetch-routes、network、network-log、error。原生增量位于 `event.event.delta`。有消息重置或工具穿插时，应按快照重绘。 |
 | 取消和恢复 | `stop()` 中止本轮并停止当前 Linux，保留已写文件。失败会拒绝 Promise，已进入对话的错误可读 `error.messageRecord`。续聊使用最后完整提交的 AgentC 上下文。不会自动重放有副作用的命令。 |
 | 上下文 | `configure` 可传 window、output、reserve、keep、auto、thinking、vision、transport、extra、instructions。自动压缩由 AgentC 处理。手动调用 `compact()`。模型列表用 `discover({endpoint,key})`。仅受信任的设置页调用 `modelConfig()` 读完整配置。 |
 | 可选会话管理 | `switchTo()` 新建，`switchTo(id)` 切换，`rename(title)` 改名，`remove(id)` 删除。历史来自 `getState().sessions`。 |
@@ -531,8 +537,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.13.0/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.13.0/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
-2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.13.0/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.14.0/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.14.0/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.14.0/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
 
