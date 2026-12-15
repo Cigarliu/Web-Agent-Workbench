@@ -25,6 +25,7 @@ const mcp = createServer(async (req, res) => {
     return res.end()
   }
   let data = ''
+  req.setEncoding('utf8')
   for await (const c of req) data += c
   const { id, method, params } = JSON.parse(data)
   const reply = (result) => {

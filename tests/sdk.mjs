@@ -35,6 +35,7 @@ const tcp = http.createServer(async (req, res) => {
       return
     }
     let raw = ''
+    req.setEncoding('utf8')
     for await (const c of req) raw += c
     const m = JSON.parse(raw)
     methods.push(m.method)
@@ -76,6 +77,7 @@ const tcp = http.createServer(async (req, res) => {
     return
   }
   let raw = ''
+  req.setEncoding('utf8')
   for await (const c of req) raw += c
   const body = JSON.parse(raw)
   calls.push(body)

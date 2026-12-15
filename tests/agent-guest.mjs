@@ -47,6 +47,7 @@ ls /sys/class/net`),
 let seq = 0
 const model = createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const b of req) raw += b
   const last = JSON.parse(raw).messages.at(-1)
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })

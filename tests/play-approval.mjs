@@ -6,6 +6,7 @@ import { harness } from './harness.mjs'
 let seq = 0
 const server = createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const part of req) raw += part
   const { messages } = JSON.parse(raw)
   const event = (delta, finish_reason = null) =>

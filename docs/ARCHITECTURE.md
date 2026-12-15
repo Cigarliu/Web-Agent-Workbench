@@ -1,4 +1,4 @@
-# Agent Workbench 0.12.3 架构与维护
+# Agent Workbench 0.12.4 架构与维护
 
 2026 年 12 月 15 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
 
@@ -198,11 +198,11 @@ sh tools/build-agent.sh ../agentc
 npm run build
 ```
 
-原生复测请直接在 workbench/core 的 fb1205836a2963efdb0dfe9f14f351681163fcc9 运行 make release、make check、sh tests/mcp.sh 及 python3 tests/control.py。网页重建脚本以 8fabe5707277c1ec75afba03cf0cbf4bc5b39a18 为基准，在临时目录应用 tools/agentc-core.patch，和远端已核对同树。不要在现有工作树重复套补丁。
+原生复测请直接在 workbench/core 的 934e4c4c39ea9f66ca5cea5be7ce7231cf38a064 运行 make release、make check、sh tests/mcp.sh 及 python3 tests/control.py。网页重建脚本以 8fabe5707277c1ec75afba03cf0cbf4bc5b39a18 为基准，在临时目录应用 tools/agentc-core.patch，和远端已核对同树。不要在现有工作树重复套补丁。
 
 ## 来源
 
-- [AgentC 固定源码](https://github.com/Cigarliu/agentc/tree/fb1205836a2963efdb0dfe9f14f351681163fcc9)，MIT 许可见 notices/AgentC.txt，Mbed TLS 许可见 notices/mbedTLS.txt。
+- [AgentC 固定源码](https://github.com/Cigarliu/agentc/tree/934e4c4c39ea9f66ca5cea5be7ce7231cf38a064)，MIT 许可见 notices/AgentC.txt，Mbed TLS 许可见 notices/mbedTLS.txt。
 - [Unkernel 294f213](https://github.com/pithings/unkernel/tree/294f21348e98458a950cb2638f836e27114c7e22)，内核、SDK 和第三方来源详见 notices/THIRD-PARTY.md、LICENSE 和 LICENSE-MIT。
 - 根文件系统由早期工作台的 ARM64 镜像重新打包。详见 notices/alpine-packages.txt。对应 [Alpine 软件包](https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/) 和 [构建配方](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.24-stable/main)。附加包摘要在 notices/alpine-apk-sha256.txt。
 - 网页依赖与授权清单见 package-lock.json 和 site/licenses.txt。SDK 依赖许可见 site/sdk/licenses.txt。启动器使用 Go 标准库和 coder/websocket，授权见 notices/Go.txt 和 notices/coder-websocket.txt。

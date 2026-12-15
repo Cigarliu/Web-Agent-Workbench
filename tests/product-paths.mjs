@@ -35,6 +35,7 @@ const mock = createServer(async (req, res) => {
     return res.end()
   }
   let raw = ''
+  req.setEncoding('utf8')
   for await (const chunk of req) raw += chunk
   const body = JSON.parse(raw)
   const offer = (body.tools || []).map((t) => t.function.name)

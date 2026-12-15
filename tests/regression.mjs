@@ -310,6 +310,7 @@ await probe('restore', async () => {
 if (process.argv.length <= 2 || process.argv.slice(2).includes('model')) {
   const server = createServer(async (req, res) => {
     let raw = ''
+    req.setEncoding('utf8')
     for await (const chunk of req) raw += chunk
     const request = JSON.parse(raw)
     const latest = request.messages.at(-1).content
@@ -530,6 +531,7 @@ if (process.argv.length <= 2 || process.argv.slice(2).includes('ui')) {
       return res.end(JSON.stringify({ data: [{ id: 'auditor' }] }))
     }
     let raw = ''
+    req.setEncoding('utf8')
     for await (const buf of req) raw += buf
     const r = JSON.parse(raw),
       latest = r.messages.at(-1)

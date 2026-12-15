@@ -39,6 +39,7 @@ async function server(tag) {
       return res.end()
     }
     let body = ''
+    req.setEncoding('utf8')
     for await (const c of req) body += c
     const parsed = JSON.parse(body)
     const messages = parsed.messages.filter((m) => m.role === 'user').map((m) => m.content)

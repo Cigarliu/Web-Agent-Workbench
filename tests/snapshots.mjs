@@ -5,6 +5,7 @@ import { once } from 'node:events'
 const calls = []
 const server = http.createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const c of req) raw += c
   const { messages } = JSON.parse(raw)
   calls.push(messages)

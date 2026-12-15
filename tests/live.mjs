@@ -44,8 +44,9 @@ await harness(async ({ page, start, configure, send, settled, btn, shot }) => {
     const download = page.waitForEvent('download')
     await link.click()
     const result = await download
-    let text = ''
-    for await (const chunk of await result.createReadStream()) text += chunk.toString()
+    const bytes = []
+    for await (const chunk of await result.createReadStream()) bytes.push(chunk)
+    const text = Buffer.concat(bytes).toString('utf8')
     // The task requests a numeric result. QuickJS may serialize the same value as 507 or 507.0.
     const numeric = text.trim()
     console.log('downloaded numeric result', numeric)

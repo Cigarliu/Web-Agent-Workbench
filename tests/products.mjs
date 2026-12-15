@@ -21,6 +21,7 @@ let serial = 0,
   privateLeak = false
 const server = createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const chunk of req) raw += chunk
   const { messages, tools } = JSON.parse(raw)
   privateLeak ||= raw.includes('LOCAL_AUDIT_ONLY')

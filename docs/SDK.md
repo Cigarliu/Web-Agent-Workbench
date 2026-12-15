@@ -1,4 +1,4 @@
-# Agent Workbench SDK 0.12.3
+# Agent Workbench SDK 0.12.4
 
 浏览器内的 Agent 运行环境，2026 年 12 月 15 日。入口为 `site/sdk/index.js`，类型声明为同目录的 `index.d.ts`。独立 SDK 包已经带上 HTML 示例、运行资源和启动器。完整包另含 React 客户端、源码、构建脚本和测试。
 
@@ -509,8 +509,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### 多页面和静态部署
 
-1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.3/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.3/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
-2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.2/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
+1. 将同一版本的 `site/sdk/` 和 `site/runtime/` 原样复制到静态资源目录，例如 `/vendor/workbench/0.12.4/`，保留 SDK 的 `chunks/`、`assets/` 和许可说明。每页从同一地址导入 `/vendor/workbench/0.12.4/sdk/index.js`。使用打包工具时可以将这份 ESM 入口作为外部模块，避免移动入口后丢失相对资源路径。
+2. 默认运行资源目录为 SDK 入口相邻的 `../runtime/`。如果另行部署 `agentc` 和 `alpine.erofs`，可传 `assets: new URL('/assets/workbench/0.12.4/runtime/', location.origin)`。目录 URL 必须以斜杠结尾。相对字符串按 SDK 模块地址解析，页面所处的路由深度不参与解析。`assets` 不改变 SDK 自己的分块和 WASM 路径。
 3. JS 和 MJS 返回 JavaScript 模块类型，WASM 使用 `application/wasm`。为 `alpine.erofs` 提供字节范围请求，确认 Range 请求返回 206 及正确的 Content-Range。避免把缺失的静态资源回退到应用首页。纯静态部署还需要模型与远程 MCP 服务允许浏览器跨域访问。启动器只适合单用户本机使用。
 4. 用 `environmentIssues()` 检查缺失能力，空数组等价于 `checkEnvironment() === true`。浏览器需支持 Web Locks、IndexedDB、Web Worker、WebAssembly、`crypto.randomUUID`、`Promise.withResolvers`、`AbortSignal.any` 和 `AbortSignal.timeout`。没有 Web Locks 时无法安全地打开可写工作区。预检通过后仍需验证存储权限与资源响应。各页面都应离线运行一次 `agent.exec('qjs', ['-e', 'print(50 * 101)'])`，确认退出码为 0、输出为 5050。
 
@@ -531,6 +531,14 @@ Cross-Origin-Embedder-Policy: require-corp
 3. 普通读取结果直接送给模型。带界面私有数据时显式声明 structured 并将公开部分放入 modelContent。普通读取不会递归识别业务自定义的敏感字段。模型可见值须能用 JSON 表达。原生层拒绝非对象或破损 JSON 时，宿主会收到带 INVALID_ARGUMENTS 的结果，modelContent 保存原生错误文本。未启用的工具、其他原生外壳命令等仍需查看 steps。
 4. 写工具成功返回非空 receipt，只有确知未提交才返回 ok 为 false。连接断开后结果存疑时抛错并实现 reconcile。pendingOperations 默认仅列出当前会话的未决操作。未获权威结果前向用户展示待核对，避免引导用户重复发送。按相同意图重试已提交的操作直接取回执，单独发消息会产生新的意图。更换工具或包的业务含义时更新版本号。
 5. 对话作为整体正常结束与其中的业务操作成功是两项判断。界面需要检查 results 和 steps。使用 isTurnError 读取失败轮的 messageRecord，使用 isAgentError 处理带 code 的错误。二者分别判断。首次发送失败后，具名应用向其他模型服务重发原消息也必须获得用户确认。
+
+## 0.12.4 流式消息
+
+一轮用户输入可以产生多条助手消息。原生 `message_update` 的增量只追加一次，`text`、`thinking` 和 `tool_args` 各自独立。一次 SSE 可以带来多个增量。一个消息结束时，SDK 只校对这条消息内的正文。发生重试时会回滚当前尝试，保留之前的文字、工作结果与工具记录。
+
+自定义 UI 用 `agent.subscribe` 订阅状态变化，按 `agent.getState().session.messages` 中的 `parts` 渲染。若直接监听原生事件，应在 `message_reset` 和 `message_end` 重新读取 SDK 状态。不要把结束事件的完整正文再次追加，也不要按标点补字或按相邻字符串去重。手动停止或输出达到上限时，已收到的内容仍可查看，最终状态以 SDK 为准。
+
+升级时同步更新 SDK 和运行资源。0.12.3 快照可用 `restoreSnapshot(id, { sessionOnly: true })` 恢复对话与文件。全量内存恢复要求完全相同的运行时指纹。
 
 ## 0.12.2 接入检查
 

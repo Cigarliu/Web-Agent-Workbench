@@ -16,6 +16,7 @@ assert.notEqual(previous, current)
 const messages = []
 const server = createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const buf of req) raw += buf
   const request = JSON.parse(raw)
   messages.push(request.messages)

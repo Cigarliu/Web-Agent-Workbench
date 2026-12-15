@@ -14,6 +14,7 @@ const writes = (id, value = 1, name = 'put') => [name, { id, value }]
 const status = (operationId) => ['write_status', operationId ? { operationId } : {}]
 const model = createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const chunk of req) raw += chunk
   const { messages } = JSON.parse(raw)
   assert(!raw.includes('PRIVATE_RECEIPT') && !raw.includes('KEY_SECRET'))

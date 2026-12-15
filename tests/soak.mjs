@@ -11,6 +11,7 @@ let calls = 0,
   seq = 0
 const server = createServer(async (req, res) => {
   let raw = ''
+  req.setEncoding('utf8')
   for await (const bytes of req) raw += bytes
   const { messages } = JSON.parse(raw)
   calls++

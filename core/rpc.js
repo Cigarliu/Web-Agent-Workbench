@@ -49,13 +49,46 @@ export class Channel {
     })
   }
 }
+// One run may contain several assistant messages with tool-produced parts in between.
+// A successful native message is authoritative for its own text, never for the whole run.
+function reconcileText(m, message) {
+  if (
+    m.offset == null ||
+    message?.role !== 'assistant' ||
+    message.error ||
+    !['stop', 'length', 'tool_use'].includes(message.stop_reason) ||
+    !Array.isArray(message.content)
+  )
+    return
+  const blocks = message.content.filter((b) => b?.type === 'text')
+  if (!blocks.length || !blocks.every((b) => typeof b.text === 'string')) return
+  const text = blocks.map((b) => b.text).join('')
+  const parts = m.parts.slice(m.offset).filter((p) => p.kind === 'text')
+  if (!text || text === parts.map((p) => p.text).join('')) return
+  if (!parts.length) {
+    m.parts.splice(m.offset, 0, { kind: 'text', text })
+    return
+  }
+  // Normally one contiguous text part. Retain any interleaved host views in place.
+  if (parts.length === blocks.length) {
+    parts.forEach((p, i) => (p.text = blocks[i].text))
+  } else {
+    parts[0].text = text
+    for (const p of parts.slice(1)) m.parts.splice(m.parts.indexOf(p), 1)
+  }
+}
+
 export function record(m, e) {
   const last = () => m.parts.at(-1)
-  if (e.type === 'message_start') m.offset = m.parts.length
+  if (e.type === 'message_start') {
+    m.offset = m.parts.length
+    m.thinkingOffset = m.thinking?.length || 0
+  }
   if (['message_start', 'message_reset', 'message_end'].includes(e.type)) delete m.streamKind
-  if (e.type === 'message_reset') {
-    m.parts.splice(m.offset ?? 0)
-    m.thinking = ''
+  if (e.type === 'message_reset' && m.offset != null) {
+    for (let i = m.parts.length - 1; i >= m.offset; i--) if (m.parts[i].kind === 'text') m.parts.splice(i, 1)
+    m.thinking = (m.thinking || '').slice(0, m.thinkingOffset)
+    delete m.thinkStart
   }
   if (e.type === 'message_update') {
     const { type, text } = e.delta
@@ -70,6 +103,9 @@ export function record(m, e) {
     }
   }
   if (e.type === 'message_end') {
+    reconcileText(m, e.message)
+    delete m.offset
+    delete m.thinkingOffset
     if (m.thinkStart) {
       m.thinkTime = (m.thinkTime || 0) + Date.now() - m.thinkStart
       delete m.thinkStart

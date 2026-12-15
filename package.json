@@ -1,6 +1,6 @@
 {
   "name": "agent-workbench-web",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -37,6 +37,7 @@
     "bundle:play": "node tools/play.mjs",
     "test:release": "node tests/release.mjs",
     "test:reliability": "node tests/reliability.mjs",
+    "test:stream": "node --test tests/stream.test.mjs && node tests/stream.mjs && node tests/stream-ui.mjs",
     "test:soak": "node tests/soak.mjs",
     "test:regression": "node tests/regression.mjs"
   },

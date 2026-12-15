@@ -28,6 +28,8 @@ if (args.includes('--go')) {
 }
 if (args.includes('--package') || existsSync(join(target, 'SHA256SUMS'))) test('package')
 for (const suite of [
+  'stream',
+  'stream-ui',
   'agent-guest',
   'snapshot-faults',
   'terminal-durability',
@@ -63,6 +65,7 @@ if (process.env.WB_PREVIOUS) test('upgrade', resolve(process.env.WB_PREVIOUS))
 if (args.includes('--live')) {
   if (!process.env.MODEL_BASE || !process.env.MODEL_ID)
     throw Error('Set MODEL_BASE and MODEL_ID for real tests')
+  test('live-stream')
   test('live-receipt')
   test('live-extension')
   test('live-shell')

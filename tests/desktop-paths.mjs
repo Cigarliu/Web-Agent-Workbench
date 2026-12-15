@@ -39,6 +39,7 @@ const service = createServer(async (req, res) => {
       return put(res, 200, { data: [{ id: validModel, context_window: 32768, max_output_tokens: 4096 }] })
     if (!path.endsWith('/chat/completions')) return put(res, 404, {})
     let raw = ''
+    req.setEncoding('utf8')
     for await (const chunk of req) raw += chunk
     const body = JSON.parse(raw)
     requests.push({

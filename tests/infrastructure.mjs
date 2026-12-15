@@ -37,6 +37,7 @@ let seq = 0,
   failedOnce = false
 const server = createServer(async (req, res) => {
   let text = ''
+  req.setEncoding('utf8')
   for await (const buf of req) text += buf
   if (!req.url.endsWith('/chat/completions')) {
     res.writeHead(404)

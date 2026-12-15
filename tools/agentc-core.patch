@@ -600,7 +600,7 @@ index 6458db1..e0c7779 100644
  bool agentc_rpc_running(const AgcRpc *r);
  size_t agentc_rpc_pending(const AgcRpc *r);
 diff --git a/src/core/agent.c b/src/core/agent.c
-index c201db8..5740880 100644
+index c201db8..f27a788 100644
 --- a/src/core/agent.c
 +++ b/src/core/agent.c
 @@ -187,6 +187,10 @@ static int agent_run_turn(AgcAgent *a, const char *text, bool background);
@@ -614,6 +614,95 @@ index c201db8..5740880 100644
  static void agent_free_tools(AgcAgent *a) {
      if (!a->tools)
          return;
+@@ -2369,15 +2373,6 @@ static const AgcTool *find_tool(const AgcAgent *a, const char *name) {
+     return NULL;
+ }
+ 
+-static size_t last_toolcall_args_len(const AgcMsg *m) {
+-    for (size_t i = m->nblocks; i > 0; i--) {
+-        const AgcBlock *b = &m->blocks[i - 1];
+-        if (b->type == AGENTC_BLK_TOOLCALL)
+-            return b->tool_args ? agentc_strlen(b->tool_args) : 0;
+-    }
+-    return 0;
+-}
+-
+ /* True when the attempt wrote anything a front end has already rendered: text,
+  * reasoning or tool-call arguments. A retry after that must emit
+  * AGENTC_EV_MSG_RESET so those deltas are discarded, not appended to. */
+@@ -2744,6 +2739,8 @@ typedef struct {
+     const char *model;       /* effective model id */
+     AgcStreamState *st;
+     AgcSse sse;
++    size_t *sent; /* payload bytes emitted per block, scoped to this attempt */
++    size_t sent_cap;
+     bool failed;
+ } SseCtx;
+ 
+@@ -2796,30 +2793,34 @@ static int on_sse_event(void *ud, const AgcSseEvent *ev) {
+         agentc_buf_free(&p);
+     }
+ 
+-    size_t nb = m->nblocks;
+-    size_t last_text = nb ? m->blocks[nb - 1].text_len : 0;
+-    size_t last_args = last_toolcall_args_len(m);
+-
+     if (c->prov->map_sse(c->st, ev) != 0)
+         c->failed = true;
+ 
+-    if (m->nblocks > nb) {
+-        AgcBlock *b = &m->blocks[m->nblocks - 1];
+-        if (b->type == AGENTC_BLK_TEXT || b->type == AGENTC_BLK_THINK)
+-            emit_text(a, b, b->text, b->text_len);
+-        else if (b->type == AGENTC_BLK_TOOLCALL && b->tool_args)
+-            emit(a, AGENTC_EV_TOOL_ARGS_DELTA,
+-                 &(AgcTextDelta){b->tool_args, agentc_strlen(b->tool_args)});
+-    } else if (nb > 0) {
+-        AgcBlock *b = &m->blocks[nb - 1];
+-        if (b->text_len > last_text && (b->type == AGENTC_BLK_TEXT || b->type == AGENTC_BLK_THINK))
+-            emit_text(a, b, b->text + last_text, b->text_len - last_text);
+-        if (b->type == AGENTC_BLK_TOOLCALL && b->tool_args) {
+-            size_t now = agentc_strlen(b->tool_args);
+-            if (now > last_args)
+-                emit(a, AGENTC_EV_TOOL_ARGS_DELTA,
+-                     &(AgcTextDelta){b->tool_args + last_args, now - last_args});
+-        }
++    /* An event can extend existing indexed blocks and append several more.
++     * Keep offsets, not pointers: mapping may reallocate both blocks and data. */
++    if (m->nblocks > c->sent_cap) {
++        size_t cap = m->nblocks * 2;
++        c->sent = agentc_realloc(c->sent, cap * sizeof *c->sent);
++        agentc_memset(c->sent + c->sent_cap, 0, (cap - c->sent_cap) * sizeof *c->sent);
++        c->sent_cap = cap;
++    }
++    for (size_t i = 0; i < m->nblocks; i++) {
++        const AgcBlock *b = &m->blocks[i];
++        bool args = b->type == AGENTC_BLK_TOOLCALL;
++        if (!args && b->type != AGENTC_BLK_TEXT && b->type != AGENTC_BLK_THINK)
++            continue;
++        const char *p = args ? b->tool_args : b->text;
++        if (!p)
++            continue;
++        size_t len = args ? agentc_strlen(p) : b->text_len;
++        size_t from = c->sent[i];
++        if (len <= from)
++            continue;
++        c->sent[i] = len;
++        if (args)
++            emit(a, AGENTC_EV_TOOL_ARGS_DELTA, &(AgcTextDelta){p + from, len - from});
++        else
++            emit_text(a, b, p + from, len - from);
+     }
+     return 0;
+ }
+@@ -3077,6 +3078,7 @@ static int request_stream(AgcAgent *a, const AgcProvider *prov, const char *mode
+     if (trc == 0)
+         agentc_sse_finish(&ctx.sse, on_sse_event, &ctx);
+     agentc_sse_free(&ctx.sse);
++    agentc_free(ctx.sent);
+     agentc_free(headers);
+     agentc_buf_free(&body_owned);
+     agentc_buf_free(&req);
 diff --git a/src/core/prompt.h b/src/core/prompt.h
 index 05049cb..ed710a3 100644
 --- a/src/core/prompt.h
@@ -820,6 +909,48 @@ index 0000000..7edf4d2
 +}
 +
 +#endif
+diff --git a/tests/agent_loop_test.c b/tests/agent_loop_test.c
+index 897cfa7..dde4161 100644
+--- a/tests/agent_loop_test.c
++++ b/tests/agent_loop_test.c
+@@ -605,6 +605,29 @@ static const char reply_drop_after_text[] =
+     "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":"
+     "\"text_delta\",\"text\":\"partial\"}}\n\n";
+ 
++/* A provider event may grow the previous block AND create more blocks. */
++static void test_mixed_deltas(void) {
++    Replay r = {0};
++    r.n = 1;
++    r.bodies[0] =
++        "data: {\"choices\":[{\"delta\":{\"content\":\"A\"}}]}\n\n"
++        "data: {\"choices\":[{\"delta\":{\"content\":\"B\",\"reasoning_content\":\"1\"}}]}\n\n"
++        "data: {\"choices\":[{\"delta\":{\"reasoning\":\"2\",\"content\":\"C\"}}]}\n\n"
++        "data: {\"choices\":[{\"delta\":{\"content\":\"C\"},\"finish_reason\":\"stop\"}]}\n\n"
++        "data: [DONE]\n\n";
++    AgcAgent *a = agentc_agent_new(agentc_prov_openai(), "test");
++    agentc_agent_set_transport(a, (AgcTransport){replay_request, &r, NULL});
++    agentc_agent_test_no_backoff(a);
++    Trace tr = {0};
++    agentc_agent_set_events(a, collector, &tr);
++    int rc = agentc_agent_submit(a, "go");
++    check("mixed_deltas", rc == 0 && buf_has(&tr.tr, "msg_start\ntext:A\ntext:B\nthink:1\n"
++                                                     "text:C\nthink:2\ntext:C\nmsg_end:"));
++    agentc_buf_free(&tr.tr);
++    agentc_buf_free(&r.last_body);
++    agentc_agent_free(a);
++}
++
+ static void test_retry_reset(void) {
+     Replay r;
+     agentc_memset(&r, 0, sizeof r);
+@@ -4334,6 +4357,7 @@ int agentc_main(int argc, char **argv) {
+     test_tool_result_nul();
+     test_retry_429();
+     test_retry_dropped();
++    test_mixed_deltas();
+     test_retry_reset();
+     test_http_error();
+     test_abort();
 diff --git a/tests/control.py b/tests/control.py
 new file mode 100644
 index 0000000..129673f
@@ -936,3 +1067,15 @@ index 0000000..129673f
 +            proc.stdin.close()
 +            proc.wait(timeout=5)
 +            http.shutdown()
+diff --git a/tests/data/agent_loop_test.expected b/tests/data/agent_loop_test.expected
+index d426e62..27dd793 100644
+--- a/tests/data/agent_loop_test.expected
++++ b/tests/data/agent_loop_test.expected
+@@ -29,6 +29,7 @@ retry_msgs=1
+ retry_final_text=1
+ retry_drop_rc=1
+ retry_drop_attempts=1
++mixed_deltas=1
+ retry_reset_rc=1
+ retry_reset_requests=1
+ retry_reset_event=1

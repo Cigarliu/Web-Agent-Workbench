@@ -428,10 +428,11 @@ export class Runtime {
     const proc = (this.proc = await vm.spawn('/wb/agentc', args, { cwd: '/workspace', pty: false }))
     this.err = ''
     proc.stderr
+      .pipeThrough(new TextDecoderStream())
       .pipeTo(
         new WritableStream({
           write: (chunk) => {
-            this.err = (this.err + new TextDecoder().decode(chunk)).slice(-2500)
+            this.err = (this.err + chunk).slice(-2500)
           },
         }),
       )
