@@ -39,7 +39,7 @@ export function toolsFor(browser) {
         await browser.validateReport?.(spec)
         const shown = await browser.publish({ kind: 'report', spec, reportId: crypto.randomUUID() })
         return {
-          [shown === true ? 'displayed' : 'published']: args.title,
+          [shown === 'staged' ? 'staged' : shown === true ? 'displayed' : 'published']: args.title,
           blocks: args.blocks.length,
         }
       },
@@ -87,11 +87,11 @@ export async function serveTools(ctx, tools) {
       }
     }),
   }))
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
     try {
       const tool = active().find((t) => t.name === params.name)
       if (!tool) throw Error('Unknown tool')
-      if (tool.call) return await tool.call(params.arguments)
+      if (tool.call) return await tool.call(params.arguments, extra.requestId)
       const v = await tool.run(tool.schema.parse(params.arguments))
       return { content: [{ type: 'text', text: JSON.stringify(v) }] }
     } catch (e) {

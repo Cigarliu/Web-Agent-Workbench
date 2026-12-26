@@ -131,7 +131,7 @@ export class Runtime {
       publish: async (part) => {
         if (!this.active) throw Error('当前没有进行中的请求。')
         const active = this.active
-        this.cb.part(part)
+        if (this.cb.part(part) === 'staged') return 'staged'
         if (part.reportId && this.options.confirmReport) {
           try {
             return await Promise.race([
@@ -168,9 +168,9 @@ export class Runtime {
         const f = fileAt(this.fs, path),
           v = await inspectFile(f)
         if (this.active !== turn) throw Error('任务已中止。')
-        this.cb.part({ kind: 'artifact', path: f.path, stamp: f.stamp, size: f.bytes.length })
+        const status = this.cb.part({ kind: 'artifact', path: f.path, stamp: f.stamp, size: f.bytes.length })
         return {
-          displayed: f.path,
+          [status === 'staged' ? 'staged' : 'displayed']: f.path,
           format: v.kind,
           width: v.width,
           height: v.height,

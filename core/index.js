@@ -3,6 +3,7 @@ import { createSurfaceHost } from './surfaces.js'
 import { checkOperation } from './effects.js'
 import { workspaceScope } from './operations.js'
 import { Workbench } from './workbench.js'
+import { answerText, verificationOptions } from './verification.js'
 import { partition } from './storage.js'
 import { limits, normalize, discover, endpoint } from './provider.js'
 import { composePrompt, defaultModules, validateModules } from './prompts.js'
@@ -66,6 +67,7 @@ export class AgentHost {
       ...partition(options),
       assets,
       tools,
+      verification: verificationOptions(options),
       validateReport: options.validateReport,
       confirmReport: options.confirmReport,
       hidden: () => document.hidden,
@@ -667,10 +669,7 @@ export class AgentHost {
     const data = clone({
       ...msg,
       files: msg.parts.filter((p) => ['file', 'artifact'].includes(p.kind)).map((p) => p.path),
-      text: msg.parts
-        .filter((p) => p.kind === 'text')
-        .map((p) => p.text)
-        .join('\n'),
+      text: answerText(msg.parts),
     })
     this.#event({ type: 'settled', message: data, runId: data.runId, sessionId: data.sessionId })
     if (msg.status !== 'done')

@@ -46,6 +46,8 @@ export function createSurfaceHost(w, send, guard) {
     (!s.runId || (s.runId === lastRun(w)?.runId && lastRun(w)?.status === 'done'))
   function change(input, context) {
     context?.assertActive()
+    // A live surface mutates the session independently of the text transcript.
+    if (context && w.run?.draft) fail('UI_VERIFICATION', '核验模式不允许直接发布或更改交互界面。')
     if (!context) guard()
     const driver = active()
     if (!driver || closed) fail('UI_UNAVAILABLE', '未启用交互扩展。')

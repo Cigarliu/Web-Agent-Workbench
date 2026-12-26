@@ -3,6 +3,7 @@ import { dispatchTool, interruptWrites, onNativeStep, onNativeEnd } from './effe
 import { summarize } from './operations.js'
 import { describe, fingerprint, failure } from './capabilities.js'
 import { record } from './rpc.js'
+import { answerText, verifyDraft, verificationErrors } from './verification.js'
 import { normalize, defaults } from './provider.js'
 import { uniqueName, fileMeta, fileAt, paths, snapshot, MiB } from './files.js'
 import { defaultModules, composePrompt, validateModules } from './prompts.js'
@@ -397,15 +398,23 @@ export class Workbench {
         },
         event: (e) => {
           if (live() && this.run?.msg) {
-            record(this.run.msg, e)
-            if (e.type === 'tool_execution_start') onNativeStep(this.run, this.run.msg.steps.at(-1))
-            if (e.type === 'tool_execution_end') onNativeEnd(this, this.run, e.tool_call_id)
+            const job = this.run
+            const answer = job.draft ?? job.msg
+            record(answer, e)
+            if (e.type === 'tool_execution_start') onNativeStep(job, answer.steps.at(-1))
+            if (e.type === 'tool_execution_end') onNativeEnd(this, job, e.tool_call_id)
+            // Native events can carry answer text in deltas, complete messages and tool args.
+            if (job.draft) return
             this.options.event({ type: 'agent', event: e })
             this.emit()
           }
         },
         part: (p) => {
           if (live() && this.run?.msg) {
+            if (this.run.draft) {
+              this.run.draft.parts.push(p)
+              return 'staged'
+            }
             this.run.msg.parts.push(p)
             this.options.event({ type: 'part', part: p })
             this.emit()
@@ -417,9 +426,9 @@ export class Workbench {
         snapshots: this.snapshots,
         keys: this.keys,
         current: () => this.caps,
-        dispatch: (tool, args, signal, parse) => {
+        dispatch: (tool, args, signal, parse, mcpRequestId) => {
           if (!live()) throw Error('会话已切换。')
-          return dispatchTool(this, tool, args, signal, parse)
+          return dispatchTool(this, tool, args, signal, parse, mcpRequestId)
         },
         network,
         routes,
@@ -527,6 +536,10 @@ export class Workbench {
     const job = this.run
     const { msg } = job
     this.run = null
+    if (job.verifying) {
+      msg.verification = { status: 'cancelled' }
+      job.verifying.abort()
+    }
     if (msg) interruptWrites(this, job)
     if (msg) {
       msg.status = 'stopped'
@@ -587,6 +600,8 @@ export class Workbench {
     t.historyEndpoint = profile.endpoint
     const job = (this.run = {
       msg,
+      // A private draft never enters t.messages, getState(), autosave or listSnapshots().
+      draft: !compact && this.options.verification ? { parts: [], steps: [] } : null,
       writeIndex: 0,
       starts: [],
       waiters: [],
@@ -607,13 +622,15 @@ export class Workbench {
       const old = new Map(rt.files().map((f) => [f.name, f.stamp]))
       const checkpoint = await rt.turn(profile, text, attached, compact)
       if (this.run !== job) return msg
+      if (job.callError) throw job.callError
+      const answer = job.draft ?? msg
       const outputs = rt
         .files()
         .filter(
-          (f) => old.get(f.name) !== f.stamp && !msg.parts.some((p) => p.path === '/workspace/' + f.name),
+          (f) => old.get(f.name) !== f.stamp && !answer.parts.some((p) => p.path === '/workspace/' + f.name),
         )
       for (const file of outputs)
-        msg.parts.push({ kind: 'file', path: '/workspace/' + file.name, size: file.size })
+        answer.parts.push({ kind: 'file', path: '/workspace/' + file.name, size: file.size })
       if (compact)
         msg.parts.push({
           kind: 'text',
@@ -621,8 +638,36 @@ export class Workbench {
             ? '已压缩上下文，原始对话仍可回看。'
             : '当前上下文较短，无需压缩。',
         })
-      if (!msg.parts.length && !msg.steps.length)
+      if (!answer.parts.length && !answer.steps.length)
         throw Error('模型未返回可显示的回答。请检查输出上限和模型配置。')
+      if (job.draft) {
+        // Operations and their receipts outlive a rejected answer. Never rerun a write here.
+        interruptWrites(this, job)
+        if (this.run !== job) return msg
+        job.verifying = new AbortController()
+        this.options.event({ type: 'verification-started', runId: msg.runId })
+        const verdict = await verifyDraft(this.options.verification, {
+          ...this.scope,
+          sessionId: t.id,
+          runId: msg.runId,
+          intentId: msg.intentId,
+          capabilityRevision: msg.capabilityRevision,
+          input: text,
+          attached,
+          text: answerText(answer.parts),
+          parts: answer.parts,
+          steps: answer.steps,
+          results: msg.results,
+          operationSummary: summarize(msg.results, job.verified),
+        }, job.verifying)
+        if (this.run !== job) return msg
+        job.verifying = null
+        msg.verification = verdict
+        if (verdict.status !== 'approved') throw Error(verificationErrors[verdict.status])
+        msg.parts = answer.parts
+        msg.steps = answer.steps
+        if (answer.usage) msg.usage = answer.usage
+      }
       // Only commit the native checkpoint once the turn can be presented as complete.
       t.history = checkpoint.history
       t.tokens = checkpoint.tokens

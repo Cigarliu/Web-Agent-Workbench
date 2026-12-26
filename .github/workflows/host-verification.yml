@@ -1,0 +1,103 @@
+name: Workbench host verification preview
+on:
+  push:
+    branches: [feat/workbench-host-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+
+      - uses: actions/checkout@v7
+        with:
+          ref: 007b62b5e44975f3edc58774f03e22e1e73b7fac
+          path: baseline
+          persist-credentials: false
+      - name: Test boundaries and compare runtime bytes with 0.15.0
+        run: |
+          mkdir results
+          node --test tests/verification.test.mjs tests/guard-dispatch.test.mjs
+          (cd baseline && npm ci)
+          for dir in baseline .; do
+            (cd "$dir"
+             npm run build
+             sh tools/launcher.sh
+             npm run bundle
+             npm run bundle:sdk)
+          done
+          for file in public/runtime/agentc public/runtime/alpine.erofs runtime/wasm/unkernel.wasm; do
+            cmp "$file" "baseline/$file"
+            sha256sum "$file" | tee -a results/runtime.txt
+          done
+          wc -c baseline/*.zip Agent-Workbench*.zip | tee results/bytes.txt
+          sha256sum Agent-Workbench*.zip > results/SHA256SUMS
+          for zip in Agent-Workbench*.zip; do
+            unzip -q "$zip" -d "$RUNNER_TEMP/check"
+            WB_HOME="$RUNNER_TEMP/check/${zip%.zip}" npm run test:package
+            cmp "$RUNNER_TEMP/check/${zip%.zip}/site/runtime/agentc" baseline/public/runtime/agentc
+            cmp "$RUNNER_TEMP/check/${zip%.zip}/site/runtime/alpine.erofs" baseline/public/runtime/alpine.erofs
+            cmp "$RUNNER_TEMP/check/${zip%.zip}"/site/sdk/assets/unkernel-*.wasm baseline/runtime/wasm/unkernel.wasm
+          done
+      - name: Run controlled evaluation through packaged AgentC and Chromium
+        run: |
+          export WB_HOME="$RUNNER_TEMP/check/Agent-Workbench-SDK-0.15.0"
+          WB_EVAL_OUT="$PWD/results/evaluation.json" npm run eval:host | tee results/evaluation.txt
+      - name: Restore a 0.15.0 session and run offline release regression
+        run: |
+          export WB_HOME="$RUNNER_TEMP/check/Agent-Workbench-0.15.0"
+          node tests/upgrade.mjs "$PWD/baseline" | tee results/upgrade.txt
+          npm run test:release -- --go --package 2>&1 | tee results/qa.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Host-verification-QA
+          path: results/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Workbench-host-preview
+          path: Agent-Workbench*.zip
+          compression-level: 0
+          if-no-files-found: error
+  windows:
+    needs: preview
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Workbench-host-preview
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - shell: pwsh
+        run: |
+          Expand-Archive Agent-Workbench-0.15.0.zip -DestinationPath .
+          Expand-Archive Agent-Workbench-SDK-0.15.0.zip -DestinationPath .
+          Set-Location Agent-Workbench-0.15.0
+          node tests/package.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:WB_HOME=(Resolve-Path ../Agent-Workbench-SDK-0.15.0).Path
+          node tests/package.mjs

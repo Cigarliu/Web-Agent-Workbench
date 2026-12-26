@@ -319,6 +319,8 @@ export type Part =
   | { kind: 'file' | 'artifact'; path: string; size: number; stamp?: string }
   | { kind: 'report'; spec: Report | LegacyReport; reportId?: string }
 export type Step = {
+  /** Transport-local MCP request ID for a matched host tool. Not an operation ID. */
+  mcpRequestId?: number | string
   name: string
   id?: string
   ok?: boolean
@@ -345,7 +347,25 @@ export interface OperationSummary {
   succeeded: number
   failed: number
 }
+export type AnswerCandidate = ResolvedScope & {
+  runId: string
+  sessionId: string
+  intentId: string
+  capabilityRevision: number
+  input: string
+  attached: string[]
+  text: string
+  parts: Part[]
+  steps: Step[]
+  results: ToolOutcome[]
+  operationSummary: OperationSummary
+}
+export interface Verification {
+  status: 'approved' | 'rejected' | 'timeout' | 'error' | 'cancelled'
+  elapsedMs?: number
+}
 export type AssistantMessage = {
+  verification?: Verification
   role: 'assistant'
   runId?: string
   sessionId?: string
@@ -414,6 +434,7 @@ export type AgentEvent = ResolvedScope & { sequence: number; sessionId: string; 
     | { type: 'surface'; surface: SurfaceSummary; action: 'create' | 'update' | 'remove' }
     | { type: 'ui-action'; action: UIAction }
     | { type: 'run-started'; runId: string }
+    | { type: 'verification-started'; runId: string }
     | { type: 'skill-loaded'; skill: string; tools: string[] }
     | { type: 'tool-visibility'; skills: string[]; total: number; visible: number; schemaBytes: number }
     | { type: 'tool-result'; result: ToolOutcome; runId: string }
@@ -438,6 +459,10 @@ export type AgentEvent = ResolvedScope & { sequence: number; sessionId: string; 
     | { type: 'network-log' | 'error'; message: string }
   )
 export type Options = Scope & {
+  /** Opt in to deferred answer publication. Only literal true accepts. Effects are not rolled back. */
+  verifyAnswer?: (candidate: AnswerCandidate, signal: AbortSignal) => MaybePromise<boolean>
+  /** Default 15000. Limits the host check, not model generation. */
+  verificationTimeoutMs?: number
   confirmReport?: (reportId: string, signal: AbortSignal) => MaybePromise<boolean>
   model?: Model
   modules?: PromptModule[]

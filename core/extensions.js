@@ -57,7 +57,7 @@ export function extensionTools(servers, resolve, custom = [], active, dispatch) 
       description:
         'Read-only. Omit operationId to list pending writes in this conversation. Supply the original operationId to verify one receipt without submitting the write. An unknown result is not a rejection. Waiting or resending cannot resolve it. If still unknown, report it for host verification. Do not repeat a committed change.',
       inputSchema: schema,
-      call: (args) => dispatch(null, args, active(), parse),
+      call: (args, requestId) => dispatch(null, args, active(), parse, requestId),
     })
   }
   for (const m of servers.filter((s) => s.enabled))
@@ -80,11 +80,11 @@ export function extensionTools(servers, resolve, custom = [], active, dispatch) 
       network: !!t.network,
       description: t.description,
       inputSchema: t.inputSchema,
-      call: async (args) => {
+      call: async (args, requestId) => {
         const signal = active?.()
         if (!signal) throw Error('当前没有有效的请求。')
         signal.throwIfAborted()
-        if (dispatch) return dispatch(t, args, signal, parse)
+        if (dispatch) return dispatch(t, args, signal, parse, requestId)
         const result = await t.run(parse(args), { signal })
         signal.throwIfAborted()
         return { content: [{ type: 'text', text: JSON.stringify(result ?? null) }] }

@@ -1,33 +1,14 @@
 import { failure, hash } from './capabilities.js'
 import { compatible, matchingTool, conflicts, writeIdentity, recovery } from './operations.js'
+import { canonical, claimCall, closeCall } from './call-link.js'
+export { onNativeStep } from './call-link.js'
 
 const copy = structuredClone
-function canonical(v) {
-  if (!v || typeof v !== 'object') return v
-  if (Array.isArray(v)) return v.map(canonical)
-  return Object.fromEntries(
-    Object.keys(v)
-      .sort()
-      .map((k) => [k, canonical(v[k])]),
-  )
-}
-const signature = (name, args) => JSON.stringify([name, canonical(args)])
-// AgentC emits the native call id on RPC. The synchronous MCP exchange is on
-// a different stream. Join once per invocation, including when MCP arrives first.
-export function onNativeStep(job, step) {
-  if (!step?.name?.startsWith('mcp__wb__')) return
-  const key = signature(step.name, step.args)
-  const index = job.waiters.findIndex((x) => x.key === key)
-  if (index < 0) job.starts.push({ key, step })
-  else job.waiters.splice(index, 1)[0].resolve(step)
-}
 // Invalid JSON can be rejected by the native client before MCP dispatch.
 // Close only unclaimed steps. A dispatched write has its own receipt lifecycle.
 export function onNativeEnd(w, job, id) {
-  const i = job.starts.findIndex(({ step }) => step.id === id && step.ok != null)
-  if (i < 0) return
-  const { step } = job.starts.splice(i, 1)[0]
-  if (step.ok || !id) return
+  const step = closeCall(job, id)
+  if (!step || step.ok || !id) return
   const name = step.name.slice('mcp__wb__'.length)
   const tool = w.caps.tools.find((t) => t.name === name)
   if (!tool) return
@@ -45,24 +26,6 @@ export function onNativeEnd(w, job, id) {
     state: tool.effect === 'write' ? 'not_committed' : 'failed',
     replayed: false,
   })
-}
-async function claimCall(job, name, args, signal) {
-  const key = signature('mcp__wb__' + name, args)
-  const index = job.starts.findIndex((x) => x.key === key && x.step.ok == null)
-  if (index >= 0) return job.starts.splice(index, 1)[0].step
-  const request = { ...Promise.withResolvers(), key }
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(10000)])
-  const cancel = () => request.reject(failure('UNMATCHED_CALL', '未收到对应的原生工具调用标识。'))
-  deadline.throwIfAborted()
-  job.waiters.push(request)
-  deadline.addEventListener('abort', cancel, { once: true })
-  try {
-    return await request.promise
-  } finally {
-    deadline.removeEventListener('abort', cancel)
-    const idx = job.waiters.indexOf(request)
-    if (idx >= 0) job.waiters.splice(idx, 1)
-  }
 }
 function response(result) {
   return {
@@ -301,7 +264,7 @@ async function preflight(w, job, t, args, ctx, ensure, attempt) {
   return { row }
 }
 
-export async function dispatchTool(w, tool, args, signal, parse) {
+export async function dispatchTool(w, tool, args, signal, parse, mcpRequestId) {
   const job = w.run,
     msg = job?.msg
   const internal = tool === null
@@ -309,9 +272,12 @@ export async function dispatchTool(w, tool, args, signal, parse) {
   if (!msg || !w.vm || (!internal && !w.caps.tools.includes(t)))
     throw failure('STALE_CALL', '本次调用已失效。')
   const step = await claimCall(job, t.name, args, signal)
+  if (job.callError) throw job.callError
+  if (typeof mcpRequestId === 'string' || Number.isSafeInteger(mcpRequestId)) step.mcpRequestId = mcpRequestId
   if (!step.id) throw failure('UNMATCHED_CALL', '缺少原生调用编号。')
   const ensure = () => {
     signal.throwIfAborted()
+    if (job.callError) throw job.callError
     if (w.run !== job || w.revoked.has(t)) throw failure('REVOKED', '工具已撤销或本轮已结束。')
   }
   const ctx = {
