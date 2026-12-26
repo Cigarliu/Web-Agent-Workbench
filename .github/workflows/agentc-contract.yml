@@ -1,0 +1,28 @@
+name: AgentC stdio compatibility
+on:
+  push:
+    branches: [feat/workbench-host-verification]
+    paths: ['tests/agentc_contract.py', '.github/workflows/agentc-contract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Cigarliu/agentc
+          ref: 934e4c4c39ea9f66ca5cea5be7ce7231cf38a064
+          path: native
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y clang-19 lld-19
+          make -C native -j2 release CC=clang-19
+          timeout 60s python3 native/tests/control.py
+          timeout 60s python3 tests/agentc_contract.py native
