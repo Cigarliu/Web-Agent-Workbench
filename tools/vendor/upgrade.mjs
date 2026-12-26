@@ -51,7 +51,7 @@ write('core/snapshots.js',read('core/snapshots.js').replaceAll('priorManifestId,
 assert.match(read('core/snapshots.js'),/priorKernelBuildId\]\.includes/)
 const files=execFileSync('git',['grep','-IlF','0.14.0','--','docs','app','core','examples','launcher','ui','tests','README.md','QA.md','public','tools/shared.mjs'],{encoding:'utf8'}).trim().split('\n')
 for (const f of files) {
-  if (f==='tests/runtime-bench.mjs'||!f||!existsSync(f)) continue
+  if (f.startsWith('tests/')||!f||!existsSync(f)) continue
   let s=read(f)
   if (f.endsWith('.md')) s=s.replace(/^## 0\.14\.0/gm,'## OLDVERSION')
   write(f,s.replaceAll('0.14.0','0.15.0').replaceAll('## OLDVERSION','## 0.14.0'))

@@ -2,7 +2,7 @@ name: Package and compare Workbench 0.15.0
 on:
   push:
     branches: [upgrade/workbench-0.15.0]
-    paths: ['.github/workflows/package-015.yml','tests/runtime-bench.mjs','tests/compare-runtime.mjs','tools/vendor/upgrade.mjs']
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -31,22 +31,10 @@ jobs:
           ref: a911ebe01752e1ecd4289d614a53d3b2ea02eba5
           path: baseline
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: pithings/unkernel
-          ref: a4099b4373250bdba9ac6b5809f465d5b6aab9b1
-          path: upstream
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          run-id: 51962627996
-          github-token: ${{ github.token }}
-          name: kernel-sdk-a4099b4
-          path: upstream/dist
       - name: Package both versions
         run: |
           mkdir results
-          node tools/vendor/upgrade.mjs upstream
+          node -e "if(require('./package.json').version !== '0.15.0') process.exit(1)"
           for dir in baseline .; do
             (cd "$dir"
              npm ci
@@ -81,6 +69,14 @@ jobs:
           export WB_HOME="$RUNNER_TEMP/check/Agent-Workbench-0.15.0"
           node tests/upgrade.mjs "$PWD/baseline" --changed-stamp | tee results/upgrade.txt
           npm run test:release -- --go --package 2>&1 | tee results/qa.txt
+      - name: Verify archives rebuild offline runtime assets
+        run: |
+          cd "$RUNNER_TEMP/check/Agent-Workbench-0.15.0"
+          npm ci
+          npm run build
+          cmp site/runtime/agentc "$GITHUB_WORKSPACE/public/runtime/agentc"
+          cmp site/runtime/alpine.erofs "$GITHUB_WORKSPACE/public/runtime/alpine.erofs"
+          cmp node_modules/unkernel/dist/unkernel.wasm "$GITHUB_WORKSPACE/runtime/wasm/unkernel.wasm"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -92,16 +88,6 @@ jobs:
           path: Agent-Workbench*.zip
           compression-level: 0
           if-no-files-found: error
-      - name: Collect tested source changes
-        run: |
-          git add -u -- . ':!baseline' ':!upstream'
-          git add -f tools/vendor/unkernel-0.3.0-261226-a4099b4.wb.1.tgz runtime/wasm/unkernel.wasm
-          git diff --cached --stat
-          git diff --cached --binary > "$RUNNER_TEMP/upgrade.patch"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: source-changes
-          path: ${{ runner.temp }}/upgrade.patch
   windows:
     needs: compare
     runs-on: windows-2025
@@ -123,24 +109,3 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:WB_HOME=(Resolve-Path ../Agent-Workbench-SDK-0.15.0).Path
           node tests/package.mjs
-  pin:
-    needs: [compare, windows]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: source-changes
-          path: ${{ runner.temp }}
-      - run: |
-          git apply --index "$RUNNER_TEMP/upgrade.patch"
-          git diff --cached --exit-code -- public/runtime .github
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore: pin tested 0.15.0 SDK, Linux 7.4 and migration metadata'
-          git push origin HEAD:refs/heads/upgrade/workbench-0.15.0
