@@ -32,7 +32,7 @@
  			const path = `${dir}/${name}`;
 --- a/js/core/devices.ts
 +++ b/js/core/devices.ts
-@@ -104,9 +104,12 @@
+@@ -116,11 +116,14 @@
  
  /** The network device: a NetStack over a backend. */
  export interface NetSpec extends SpecCommon {
@@ -42,10 +42,12 @@
  	backend:
  		| { kind: "direct" }
 +		| { kind: "fetch" }
+ 		/** No way out: the device is there, every connection and lookup is refused (net.ts offlineBackend()). */
+ 		| { kind: "offline" }
  		| {
  			kind: "wisp"; servers: string | string[]; headers?: Record<string, string>;
  			/** Plain HTTP to these host names is answered with fetch() from these base URLs (net-fetch.ts fetchRoutes()). */
-@@ -272,15 +275,44 @@
+@@ -301,15 +304,44 @@
  }
  
  /** Build the network device of a spec; `tunnel` is the spec's `tailscale` (or a worker's RemoteTunnel), built by the caller. */
