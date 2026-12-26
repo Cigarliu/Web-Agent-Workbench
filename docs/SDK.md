@@ -4,6 +4,10 @@
 
 建议按需求选一个入口。第一次接入从 [产品定位与角色](./OVERVIEW.md) 开始，了解运行过程看 [架构和数据流](./ARCHITECTURE.md)，开发工具看 [扩展实战](./EXTENSION-GUIDE.md)，交给编程助手时使用 [AI 接入说明](./AI-INTEGRATION.md)。本页保留完整 API 说明。
 
+## 宿主核验预览
+
+在 `createAgent` 中传入 `verifyAnswer(candidate, signal)` 可暂存整轮回答，只有返回布尔值 `true` 才会发布。可用 `verificationTimeoutMs` 设置核验限时，默认 15 秒。结果从 `message.verification` 读取。已发生的工具写入仍须按回执处理。核验模式不转发原生流式事件，禁止工具直接修改实时交互界面。详见 [宿主核验、调用关联与评测](./HOST-VERIFICATION.md)。
+
 ## 0.14.0 技能与按需工具
 
 `Skill.tools?: string[]` 声明需要读取技能才展示的本包工具。模型通过现有 `read` 选择一个或多个技能。下一次推理就能使用这些工具。`agent.listSkills()` 返回对应的工具名，`onEvent` 新增 `skill-loaded` 和 `tool-visibility`。未关联工具维持常驻，旧扩展不需要修改。示例页 `/skills.html` 和 [接口及排障指南](./SKILLS.md) 演示这一过程。
@@ -320,7 +324,7 @@ form.onsubmit = async event => {
 | 启动 | `createAgent(options?)` 自动获取写入锁，恢复上次对话和配置。首次需要 Linux 才启动。自行管理首屏加载时用 `new AgentHost(options)` 和 `await agent.open()`。 |
 | 对话 | `send(text, { files })` 自动挂载附件，返回 `text`、`files`、`parts`、`steps`。文件路径用 `agent.file(path).bytes` 读取。对话轮数和工具次数没有产品层硬上限。 |
 | 状态 | `subscribe(() => render(agent.getState()))` 订阅变化并返回取消函数，首次画面主动调用一次 render。快照含对话和文件元数据，不含密钥、附加 JSON、附件字节和 Wisp 地址。 |
-| 事件 | `onEvent(fn)` 或构造时传 `onEvent`。类型包括 ready、run-started、agent、part、tool-result、settled、skill-loaded、tool-visibility、capabilities、capability-drift、snapshot、fetch-routes、network、network-log、error。原生增量位于 `event.event.delta`。有消息重置或工具穿插时，应按快照重绘。 |
+| 事件 | `onEvent(fn)` 或构造时传 `onEvent`。类型包括 ready、run-started、agent、part、tool-result、verification-started、settled、skill-loaded、tool-visibility、capabilities、capability-drift、snapshot、fetch-routes、network、network-log、error。原生增量位于 `event.event.delta`。有消息重置或工具穿插时，应按快照重绘。 |
 | 取消和恢复 | `stop()` 中止本轮并停止当前 Linux，保留已写文件。失败会拒绝 Promise，已进入对话的错误可读 `error.messageRecord`。续聊使用最后完整提交的 AgentC 上下文。不会自动重放有副作用的命令。 |
 | 上下文 | `configure` 可传 window、output、reserve、keep、auto、thinking、vision、transport、extra、instructions。自动压缩由 AgentC 处理。手动调用 `compact()`。模型列表用 `discover({endpoint,key})`。仅受信任的设置页调用 `modelConfig()` 读完整配置。 |
 | 可选会话管理 | `switchTo()` 新建，`switchTo(id)` 切换，`rename(title)` 改名，`remove(id)` 删除。历史来自 `getState().sessions`。 |
@@ -562,7 +566,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ## 0.12.4 流式消息
 
-一轮用户输入可以产生多条助手消息。原生 `message_update` 的增量只追加一次，`text`、`thinking` 和 `tool_args` 各自独立。一次 SSE 可以带来多个增量。一个消息结束时，SDK 只校对这条消息内的正文。发生重试时会回滚当前尝试，保留之前的文字、工作结果与工具记录。
+以下流式规则适用于未启用 `verifyAnswer` 的默认模式。一轮用户输入可以产生多条助手消息。原生 `message_update` 的增量只追加一次，`text`、`thinking` 和 `tool_args` 各自独立。一次 SSE 可以带来多个增量。一个消息结束时，SDK 只校对这条消息内的正文。发生重试时会回滚当前尝试，保留之前的文字、工作结果与工具记录。
 
 自定义 UI 用 `agent.subscribe` 订阅状态变化，按 `agent.getState().session.messages` 中的 `parts` 渲染。若直接监听原生事件，应在 `message_reset` 和 `message_end` 重新读取 SDK 状态。不要把结束事件的完整正文再次追加，也不要按标点补字或按相邻字符串去重。手动停止或输出达到上限时，已收到的内容仍可查看，最终状态以 SDK 为准。
 

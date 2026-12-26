@@ -46,6 +46,9 @@ export async function verifyDraft(policy, candidate, controller) {
     timedOut = true
     controller.abort()
   }
-  const status = timedOut ? 'timeout' : signal.aborted ? 'cancelled' : failed ? 'error' : allowed ? 'approved' : 'rejected'
-  return { status, elapsedMs: Math.round(elapsedMs) }
+  const duration = Math.round(elapsedMs)
+  if (timedOut) return { status: 'timeout', elapsedMs: duration }
+  if (signal.aborted) return { status: 'cancelled', elapsedMs: duration }
+  if (failed) return { status: 'error', elapsedMs: duration }
+  return { status: allowed ? 'approved' : 'rejected', elapsedMs: duration }
 }

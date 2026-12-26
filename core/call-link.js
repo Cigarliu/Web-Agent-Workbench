@@ -1,5 +1,5 @@
 // The two streams are only order-independent for distinct signatures. Never
-// guess by FIFO for concurrent identical calls. Poison only the current run.
+// guess by FIFO for concurrent identical calls. The error is scoped to this run.
 export function canonical(v) {
   if (!v || typeof v !== 'object') return v
   if (Array.isArray(v)) return v.map(canonical)
@@ -51,7 +51,8 @@ export async function claimCall(job, name, args, signal) {
   }
   const request = { ...Promise.withResolvers(), key }
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(10000)])
-  const cancel = () => request.reject(Object.assign(Error('未收到对应的原生工具调用标识。'), { code: 'UNMATCHED_CALL' }))
+  const cancel = () =>
+    request.reject(Object.assign(Error('未收到对应的原生工具调用标识。'), { code: 'UNMATCHED_CALL' }))
   deadline.throwIfAborted()
   job.waiters.push(request)
   deadline.addEventListener('abort', cancel, { once: true })

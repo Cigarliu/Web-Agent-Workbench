@@ -675,7 +675,8 @@ export class Workbench {
     } catch (e) {
       if (this.run !== job) return msg
       msg.status = 'error'
-      msg.error = e.message
+      if (job.callError) msg.errorCode = job.callError.code
+      msg.error = (job.callError ?? e).message
       await this.reset()
     } finally {
       if (this.run === job) {

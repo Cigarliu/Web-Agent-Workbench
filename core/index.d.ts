@@ -366,6 +366,8 @@ export interface Verification {
 }
 export type AssistantMessage = {
   verification?: Verification
+  /** A detected conflict invalidated the association between RPC and MCP. */
+  errorCode?: 'AMBIGUOUS_CALL'
   role: 'assistant'
   runId?: string
   sessionId?: string

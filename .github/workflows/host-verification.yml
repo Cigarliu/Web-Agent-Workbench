@@ -39,6 +39,7 @@ jobs:
         run: |
           mkdir results
           node --test tests/verification.test.mjs tests/guard-dispatch.test.mjs
+          node tests/verification-bench.mjs | tee results/verification-bench.json
           (cd baseline && npm ci)
           for dir in baseline .; do
             (cd "$dir"

@@ -11,6 +11,7 @@ const requests = {}
 const plans = {
   wrong: ['count_load', {}],
   right: ['count_load', {}],
+  repeat: ['count_load', {}],
   report: ['present', { title: 'PRIVATE_CARD', blocks: [{ type: 'text', body: 'PRIVATE_CELL' }] }],
   commit: ['put_note', { key: 'saved' }],
   uncertain: ['put_note', { key: 'uncertain' }],
@@ -35,11 +36,14 @@ const server = createServer(async (req, res) => {
   emit({ role: 'assistant' })
   if (plans[input] && !replies.length) {
     const [name, args] = plans[input]
-    emit({ tool_calls: [{ id: 'op-' + ++serial, index: 0, type: 'function',
-      function: { name: 'mcp__wb__' + name, arguments: JSON.stringify(args) } }] })
+    const calls = Array.from({ length: input === 'repeat' ? 2 : 1 }, (_, index) => ({
+      id: 'op-' + ++serial, index, type: 'function',
+      function: { name: 'mcp__wb__' + name, arguments: JSON.stringify(args) },
+    }))
+    emit({ tool_calls: calls })
     emit({}, 'tool_calls')
   } else {
-    const outputs = { wrong: 'WRONG_COUNT=3', right: 'COUNT=2', after: 'ok' }
+    const outputs = { wrong: 'WRONG_COUNT=3', right: 'COUNT=2', repeat: 'COUNT=2', after: 'ok' }
     if (input === 'commit') outputs.commit = ++writeTurns === 1 ? 'PRIVATE_COMMIT' : 'saved'
     const answer = outputs[input] || 'PRIVATE_' + input
     emit({ content: answer.slice(0, 3) })
@@ -76,6 +80,14 @@ async function open({ endpoint, gated }) {
       c.parts[0].text = 'PRIVATE_MUTATION'
       result.modelContent.count = 99
       return correct
+    }
+    if (c.input === 'repeat') {
+      // A single model message asks twice for the same tool and arguments.
+      // Both actual invocations must complete in order with distinct native IDs.
+      return c.text === 'COUNT=2' && c.results.length === 2 && c.steps.length === 2 &&
+        c.steps[0].id !== c.steps[1].id && c.steps.every((s, i) =>
+          s.ok && s.mcpRequestId != null && s.id === c.results[i].toolCallId &&
+          c.results[i].state === 'succeeded' && c.results[i].modelContent.count === 2)
     }
     if (c.input === 'report') {
       reportSeen = c.parts.some((p) => p.kind === 'report' && p.spec.title === 'PRIVATE_CARD')
@@ -131,7 +143,8 @@ async function open({ endpoint, gated }) {
     }
     const entry = { input, status: m.status, verdict: m.verification?.status ?? 'off',
       durationMs: m.elapsed, verificationMs: m.verification?.elapsedMs ?? null,
-      operations: m.operationSummary.status, replayed: !!m.results[0]?.replayed }
+      operations: m.operationSummary.status, replayed: !!m.results[0]?.replayed,
+      hostResults: m.results.length, published: m.parts.length > 0 }
     check(entry.verdict === expected, 'unexpected verdict ' + JSON.stringify(entry) + ' ' + (m.error ?? ''))
     check(before + 1 === settled && starts === checked && !leaked, input + ': events or exposure')
     if (gated) {
@@ -196,6 +209,7 @@ try {
     const id = await launch(true)
     await run('wrong', 'rejected')
     await run('right', 'approved')
+    await run('repeat', 'approved')
     await run('report', 'rejected')
     await run('exception', 'error')
     await run('malformed', 'rejected')
@@ -208,7 +222,7 @@ try {
     await run('uncertain', 'rejected')
     assert(staged && retained && !historyLeak, 'staging or history isolation failed')
     assert.equal(writeTurns, 2)
-    assert.deepEqual(requests, { wrong: 4, right: 2, report: 2, exception: 1, malformed: 1, timeout: 1,
+    assert.deepEqual(requests, { wrong: 4, right: 2, repeat: 2, report: 2, exception: 1, malformed: 1, timeout: 1,
       cancel: 1, after: 1, commit: 4, uncertain: 2 })
   })
   console.log('PASS real guest / controlled SSE; no rejected text in history; manual retry reused one receipt')
