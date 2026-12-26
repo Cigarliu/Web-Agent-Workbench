@@ -1,0 +1,42 @@
+name: Workbench baseline validation
+on:
+  push:
+    branches: [upgrade/workbench-0.15.0]
+    paths: ['.github/workflows/baseline.yml']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - uses: actions/checkout@v7
+        with:
+          ref: a911ebe01752e1ecd4289d614a53d3b2ea02eba5
+          path: baseline
+          persist-credentials: false
+      - run: |
+          cd baseline
+          npm ci
+          npm run build
+          sh tools/launcher.sh
+          npm run bundle
+          npm run bundle:sdk
+          WB_HOME="$PWD" RESULTS="$RUNNER_TEMP/results.jsonl" node ../tests/runtime-bench.mjs
+          npm run bench:scan
+          npm run test:release -- --go

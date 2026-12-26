@@ -2,11 +2,13 @@ name: Workbench 0.15 kernel and QA
 on:
   push:
     branches: [upgrade/workbench-0.15.0]
+    paths: ['tools/vendor/workbench.patch', '.github/workflows/workbench-015.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[kernel]')
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
