@@ -18,7 +18,45 @@ for (const [label, path] of Object.entries({
 assert.equal(hashes.alpine,pins.imageHash)
 assert.equal(hashes.agent,pins.agentHash)
 assert.equal(hashes.kernel,pins.kernelHash)
+import http from 'node:http'
+import { once } from 'node:events'
+let started, firstRequest
+const server=http.createServer(async(req,res)=>{
+  firstRequest ??= performance.now()-started
+  for await (const _ of req) {}
+  res.writeHead(200,{'Content-Type':'text/event-stream'})
+  for(const [delta,finish_reason] of [[{role:'assistant',content:'ack'},null],[{},'stop']]){
+    res.write('data: '+JSON.stringify({id:'bench',object:'chat.completion.chunk',model:'bench',choices:[{index:0,delta,finish_reason}]})+'\n\n')
+  }
+  res.end('data: [DONE]\n\n')
+})
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+try {
 await harness(async ({page,site,browser})=>{
+  // Profile memory in a separate run so sampling never changes the reported timings.
+  const profile = !!process.env.WB_PROFILE
+  let peakKiB = 0, samples = 0, timer, busy = false
+  if (profile) {
+    const cdp = await browser.newBrowserCDPSession()
+    timer=setInterval(async()=>{
+      if (busy) return
+      busy=true
+      try {
+        const {processInfo}=await cdp.send('SystemInfo.getProcessInfo')
+        const ids=[...new Set(processInfo.map(p=>p.id))]
+        const values=await Promise.all(ids.map(async id=>{
+          const contents=await readFile('/proc/'+id+'/smaps_rollup','utf8')
+          return Number(contents.match(/^Pss:\s+(\d+)/m)[1])
+        }))
+        peakKiB=Math.max(peakKiB,values.reduce((x,y)=>x+y,0))
+        samples++
+      } catch (e) {
+        if (!['ENOENT','ESRCH'].includes(e.code)) console.warn(e.message)
+      } finally {busy=false}
+    },100)
+    timer.unref()
+  }
   const begin = performance.now()
   await page.goto(site+'minimal.html')
   const kernel = await page.evaluate(async ()=>{
@@ -61,7 +99,24 @@ await harness(async ({page,site,browser})=>{
     await a.deleteSnapshot(snap.id)
     return m
   })
+  await page.evaluate(endpoint=>window.benchAgent.configure({model:'bench',endpoint}),'http://127.0.0.1:'+server.address().port+'/v1')
+  started=performance.now()
+  assert.equal(await page.evaluate(async()=>(await window.benchAgent.send('hello')).text),'ack')
+  assert(firstRequest>0)
+  metrics.agentToRequest=firstRequest
+  if (profile) {
+    clearInterval(timer)
+    assert(samples>=3 && peakKiB>0,'Chromium PSS not available')
+    const sample={version:pins.version,peakKiB,samples}
+    console.log(sample)
+    appendFileSync(process.env.WB_PROFILE,JSON.stringify(sample)+'\n')
+    return
+  }
   const result={version:pins.version, chromium:browser.version(), kernel, sizes, hashes, ms:{cold,...metrics}}
   console.log(JSON.stringify(result))
   appendFileSync(process.env.RESULTS,JSON.stringify(result)+'\n')
 })
+} finally {
+  server.closeAllConnections()
+  server.close()
+}

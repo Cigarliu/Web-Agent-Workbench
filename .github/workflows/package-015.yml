@@ -1,0 +1,146 @@
+name: Package and compare Workbench 0.15.0
+on:
+  push:
+    branches: [upgrade/workbench-0.15.0]
+    paths: ['.github/workflows/package-015.yml','tests/runtime-bench.mjs','tests/compare-runtime.mjs','tools/vendor/upgrade.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - uses: actions/checkout@v7
+        with:
+          ref: a911ebe01752e1ecd4289d614a53d3b2ea02eba5
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: pithings/unkernel
+          ref: a4099b4373250bdba9ac6b5809f465d5b6aab9b1
+          path: upstream
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: 51962627996
+          github-token: ${{ github.token }}
+          name: kernel-sdk-a4099b4
+          path: upstream/dist
+      - name: Package both versions
+        run: |
+          mkdir results
+          node tools/vendor/upgrade.mjs upstream
+          for dir in baseline .; do
+            (cd "$dir"
+             npm ci
+             npm run build
+             sh tools/launcher.sh
+             npm run bundle
+             npm run bundle:sdk
+             sha256sum public/runtime/{agentc,alpine.erofs} runtime/wasm/unkernel.wasm *.zip)
+          done
+          cmp public/runtime/agentc baseline/public/runtime/agentc
+          cmp public/runtime/alpine.erofs baseline/public/runtime/alpine.erofs
+          sha256sum *.zip > results/SHA256SUMS
+          for zip in *.zip; do
+            unzip -q "$zip" -d "$RUNNER_TEMP/check"
+            WB_HOME="$RUNNER_TEMP/check/${zip%.zip}" npm run test:package
+          done
+      - name: Alternate fresh Chromium runs on the same runner
+        run: |
+          export RESULTS="$PWD/results/results.jsonl"
+          for dir in baseline . . baseline baseline . . baseline baseline .; do
+            WB_HOME="$(realpath "$dir")" node tests/runtime-bench.mjs
+          done
+          for dir in baseline .; do
+            WB_PROFILE="$PWD/results/memory.jsonl" WB_HOME="$(realpath "$dir")" node tests/runtime-bench.mjs
+          done
+          WB_HOME="$PWD/baseline" npm run bench:scan | tee results/old.txt
+          npm run bench:scan | tee results/new.txt
+          node tests/compare-runtime.mjs results
+          cat results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Test upgrade and run offline release suite
+        run: |
+          export WB_HOME="$RUNNER_TEMP/check/Agent-Workbench-0.15.0"
+          node tests/upgrade.mjs "$PWD/baseline" --changed-stamp | tee results/upgrade.txt
+          npm run test:release -- --go --package 2>&1 | tee results/qa.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measurements
+          path: results/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Workbench-0.15.0
+          path: Agent-Workbench*.zip
+          compression-level: 0
+          if-no-files-found: error
+      - name: Collect tested source changes
+        run: |
+          git add -u -- . ':!baseline' ':!upstream'
+          git add -f tools/vendor/unkernel-0.3.0-261226-a4099b4.wb.1.tgz runtime/wasm/unkernel.wasm
+          git diff --cached --stat
+          git diff --cached --binary > "$RUNNER_TEMP/upgrade.patch"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source-changes
+          path: ${{ runner.temp }}/upgrade.patch
+  windows:
+    needs: compare
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Workbench-0.15.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - shell: pwsh
+        run: |
+          Expand-Archive Agent-Workbench-0.15.0.zip -DestinationPath .
+          Expand-Archive Agent-Workbench-SDK-0.15.0.zip -DestinationPath .
+          Set-Location Agent-Workbench-0.15.0
+          node tests/package.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:WB_HOME=(Resolve-Path ../Agent-Workbench-SDK-0.15.0).Path
+          node tests/package.mjs
+  pin:
+    needs: [compare, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: source-changes
+          path: ${{ runner.temp }}
+      - run: |
+          git apply --index "$RUNNER_TEMP/upgrade.patch"
+          git diff --cached --exit-code -- public/runtime .github
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore: pin tested 0.15.0 SDK, Linux 7.4 and migration metadata'
+          git push origin HEAD:refs/heads/upgrade/workbench-0.15.0
