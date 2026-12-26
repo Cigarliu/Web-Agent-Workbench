@@ -1,4 +1,4 @@
-# Agent Workbench 0.14.0 架构与维护
+# Agent Workbench 0.15.0 架构与维护
 
 2026 年 12 月 15 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
 
@@ -270,8 +270,8 @@ flowchart TD
 
 ## 维护 Unkernel
 
-- 固定 [294f21348e98458a950cb2638f836e27114c7e22](https://github.com/pithings/unkernel/commit/294f21348e98458a950cb2638f836e27114c7e22)。内置包 `0.3.0-261214-294f213.wb.1` 是 Workbench 本地构建版本号。原始源码包 SHA-256 为 `b1aa0ffd9abcb2b4357729c86b799cb1c1fa52763106dc029128e39636e778c4`。
-- 使用 Linux 7.3.8 源树 `c07f927f90ab14b0f163035fa3723b50e1cf6ad3`、上游全部 46 个 Linux 补丁、LLVM/Clang 22.1.8 及 3 个 wasm-ld 补丁、Zig 0.16.0、Binaryen 133。启用 ARM64 JIT，使用上游单 CPU 构建选项 `KW_SMP=0`，不携带闲置的 SMP 差分。发布配置 `KW_RELEASE=1`。Linux 内核、initramfs、空白数据盘模板、JS SDK 均来自此次源码构建。可选 virgl 与 Naga 使用官方 `0.3.0-261211-8c60aa6` 资源，已比对两个提交的 gl 和 vk 源目录一致。工作台没有开启 3D 设备。
+- 固定 Unkernel a4099b4373250bdba9ac6b5809f465d5b6aab9b1，本地 SDK 为 0.3.0-261226-a4099b4.wb.1。
+- Linux 7.4 (87b69755cfd30f028f8f8822a7f1ea88036f7d88)，LLVM 22、Zig 0.16、ARM64 JIT、KW_SMP=0、KW_RELEASE=1。保留原有可选渲染资源、288 MiB 内存、Alpine EROFS 和 AgentC。
 - 从源码检出后，使用仓库内的 `runtime/wasm` 和 `public/runtime`。从压缩包重建时使用包内 `site/sdk/assets` 与 `site/runtime`。不要在首次构建前删除这两个目录。`npm ci` 读取本地 SDK 包和锁文件。`tools/runtime.mjs` 在清空站点前按摘要还原大型资产，避免在 ZIP 内重复放置 WASM。只重建 SDK 时无需 app、React 入口或 vite.config.js。
 - 更换上游版本时，在干净源码树核对上游依赖和补丁，再应用 `tools/vendor/workbench.patch`。运行上游 `kernel/build.sh toolchain`、`binaryen`、`kernel`、`datadisk` 和 `base` 步骤，构建可选渲染资产或显式提供 `UNKERNEL_GL` 与 `UNKERNEL_VK`。安装上游锁定的 JS 依赖，完成类型检查和 `obuild`。同样的源码可按上游发行流水线构建，工具链差异可能改变产物摘要。
 - 从项目根目录运行 `node tools/vendor/package.cjs /path/to/unkernel /tmp/web-package` 处理构建输出，再从临时目录用 `npm pack` 生成本地 tar 包。调整本地版本、依赖锁、`core/build.js` 和独立的 fetchRoutes 入口。首次更换版本需将新构建的三份 WASM 复制到 `node_modules/unkernel/dist` 后再打包。更换 AgentC 或 EROFS 也要同时更新摘要。快照不可跨构建静默复用。
@@ -320,7 +320,7 @@ npm run build
 ## 来源
 
 - [AgentC 固定源码](https://github.com/Cigarliu/agentc/tree/934e4c4c39ea9f66ca5cea5be7ce7231cf38a064)，MIT 许可见 notices/AgentC.txt，Mbed TLS 许可见 notices/mbedTLS.txt。
-- [Unkernel 294f213](https://github.com/pithings/unkernel/tree/294f21348e98458a950cb2638f836e27114c7e22)，内核、SDK 和第三方来源详见 notices/THIRD-PARTY.md、LICENSE 和 LICENSE-MIT。
+- [Unkernel a4099b4](https://github.com/pithings/unkernel/tree/a4099b4373250bdba9ac6b5809f465d5b6aab9b1)，内核、SDK 和第三方来源详见 notices/THIRD-PARTY.md、LICENSE 和 LICENSE-MIT。
 - 根文件系统由早期工作台的 ARM64 镜像重新打包。详见 notices/alpine-packages.txt。对应 [Alpine 软件包](https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/) 和 [构建配方](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.24-stable/main)。附加包摘要在 notices/alpine-apk-sha256.txt。
 - 网页依赖与授权清单见 package-lock.json 和 site/licenses.txt。SDK 依赖许可见 site/sdk/licenses.txt。启动器使用 Go 标准库和 coder/websocket，授权见 notices/Go.txt 和 notices/coder-websocket.txt。
 

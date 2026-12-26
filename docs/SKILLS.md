@@ -1,4 +1,4 @@
-# Agent Workbench SDK 0.14.0 · 技能与按需工具
+# Agent Workbench SDK 0.15.0 · 技能与按需工具
 
 当页面有很多不同用途的工具时，可让模型先看到技能目录，按需读取说明，随后使用相关工具。开发者继续用 `createAgent({ extensions })` 或 `agent.mount(extension)`。和普通对话共用同一个 AgentC 进程，不需要增加业务路由或搜索服务。
 

@@ -1,6 +1,10 @@
 # Agent Workbench 验收说明
 
-当前基线 0.14.0，适用独立工作台、无界面 SDK 和随附的原生 HTML 示例。业务扩展自有的测试和模型数据由各自的项目管理。
+当前基线 0.15.0，适用独立工作台、无界面 SDK 和随附的原生 HTML 示例。业务扩展自有的测试和模型数据由各自的项目管理。
+
+## 0.15.0 内核升级验收
+
+通过同一运行器上的 tests/runtime-bench.mjs 和 tests/scan-bench.mjs 采集性能，tests/compare-runtime.mjs 汇总。旧版本固定为 a911ebe。tests/upgrade.mjs 以 --changed-stamp 检查旧快照仅恢复文件和对话。使用本地协议测试端点，不含外部模型推理。
 
 ## 0.14.0 按需工具发布检查
 
