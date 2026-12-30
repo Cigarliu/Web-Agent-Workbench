@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { harness } from './harness.mjs'
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -13,6 +14,7 @@ for (const [label, path] of Object.entries({
 })) {
   const b = await readFile(join(home,path))
   sizes[label] = b.length
+  if (label==='kernel') sizes.kernelGzip = gzipSync(b,{level:9}).length
   hashes[label] = createHash('sha256').update(b).digest('hex')
 }
 assert.equal(hashes.alpine,pins.imageHash)
@@ -36,7 +38,8 @@ try {
 await harness(async ({page,site,browser})=>{
   // Profile memory in a separate run so sampling never changes the reported timings.
   const profile = !!process.env.WB_PROFILE
-  let peakKiB = 0, samples = 0, timer, busy = false
+  let peakKiB = 0, samples = 0, timer, busy = false, idleKiB
+  const readings=[]
   if (profile) {
     const cdp = await browser.newBrowserCDPSession()
     timer=setInterval(async()=>{
@@ -49,7 +52,9 @@ await harness(async ({page,site,browser})=>{
           const contents=await readFile('/proc/'+id+'/smaps_rollup','utf8')
           return Number(contents.match(/^Pss:\s+(\d+)/m)[1])
         }))
-        peakKiB=Math.max(peakKiB,values.reduce((x,y)=>x+y,0))
+        const total=values.reduce((x,y)=>x+y,0)
+        readings.push(total)
+        peakKiB=Math.max(peakKiB,total)
         samples++
       } catch (e) {
         if (!['ENOENT','ESRCH'].includes(e.code)) console.warn(e.message)
@@ -67,6 +72,14 @@ await harness(async ({page,site,browser})=>{
   })
   const cold = performance.now()-begin
   assert.match(kernel,pins.version==='0.14.0'?/^7\.3\.8/:/^7\.4(?:\D|$)/)
+  if (profile) {
+    await page.waitForTimeout(1000)
+    const mark=readings.length
+    await page.waitForTimeout(1500)
+    const settled=readings.slice(mark).sort((a,b)=>a-b)
+    assert(settled.length>=5, 'Insufficient idle PSS samples')
+    idleKiB=settled[Math.floor(settled.length/2)]
+  }
   const metrics = await page.evaluate(async ()=>{
     const a = window.benchAgent
     const run = async (cmd,args)=>{
@@ -107,12 +120,12 @@ await harness(async ({page,site,browser})=>{
   if (profile) {
     clearInterval(timer)
     assert(samples>=3 && peakKiB>0,'Chromium PSS not available')
-    const sample={version:pins.version,peakKiB,samples}
+    const sample={version:pins.version,idleKiB,peakKiB,samples}
     console.log(sample)
     appendFileSync(process.env.WB_PROFILE,JSON.stringify(sample)+'\n')
     return
   }
-  const result={version:pins.version, chromium:browser.version(), kernel, sizes, hashes, ms:{cold,...metrics}}
+  const result={version:pins.version, upstream:pins.unkernelCommit, chromium:browser.version(), kernel, sizes, hashes, ms:{cold,...metrics}}
   console.log(JSON.stringify(result))
   appendFileSync(process.env.RESULTS,JSON.stringify(result)+'\n')
 })

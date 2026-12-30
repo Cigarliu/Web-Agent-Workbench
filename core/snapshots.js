@@ -1,7 +1,7 @@
 import { openDB } from 'idb'
-import { buildId, previousBuildId, priorManifestId, priorAgentBuildId, priorKernelBuildId } from './build.js'
+import { buildId, previousBuildId, priorManifestId, priorAgentBuildId, priorKernelBuildId, prior015BuildId } from './build.js'
 
-const compatible = (id) => [buildId, previousBuildId, priorManifestId, priorAgentBuildId, priorKernelBuildId].includes(id)
+const compatible = (id) => [buildId, previousBuildId, priorManifestId, priorAgentBuildId, priorKernelBuildId, prior015BuildId].includes(id)
 
 // Separate DB keeps the v7 session database readable by earlier Workbench builds.
 export function createSnapshots(suffix = '') {

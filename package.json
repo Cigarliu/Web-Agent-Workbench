@@ -1,6 +1,6 @@
 {
   "name": "agent-workbench-web",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -66,7 +66,7 @@
     "react-markdown": "10.1.0",
     "rehype-sanitize": "6.0.0",
     "remark-gfm": "4.0.1",
-    "unkernel": "file:tools/vendor/unkernel-0.3.0-261226-a4099b4.wb.1.tgz",
+    "unkernel": "file:tools/vendor/unkernel-0.3.0-261230-242405b.wb.1.tgz",
     "vega": "^6.2.0",
     "vega-interpreter": "^2.0.0",
     "vega-lite": "6.5.0",

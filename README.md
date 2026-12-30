@@ -1,10 +1,16 @@
-# Agent Workbench 0.15.0
+# Agent Workbench 0.16.0
 
-2026 年 12 月 26 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
+2026 年 12 月 31 日 · 独立 Web 版 · Windows 与 Linux x64 便携包
 
 浏览器内运行 Alpine Linux，原生 AgentC 负责对话和工具调用。它能读写对话里的文件、运行 Shell、QuickJS 或 TinyCC、绘制数据图表和展示静态作品。每个对话都有自己的工作区。通用工作台默认不加载行业模块。
 
-**SDK 分支预览** · [宿主核验与独立评测](docs/HOST-VERIFICATION.md) 提供可选的 `verifyAnswer`。默认工作台继续流式显示。本分支沿用 0.15.0 版本号和三个运行时文件，预览包由独立工作流提供。
+**SDK 分支预览** · [宿主核验与独立评测](docs/HOST-VERIFICATION.md) 提供可选的 `verifyAnswer`。默认工作台继续流式显示。
+
+## 0.16.0 · 离线运行 x86 Linux 工具
+
+继续使用原有 ARM64 Alpine 3.24.4、AgentC、单核和 288 MiB。现在可以在同一个终端执行 Linux x86-64 与 i386 静态程序，也支持仅依赖 musl 的动态程序。把可信的 Linux 程序上传为 `tool`，执行 `cp /input/tool /tmp/tool && chmod +x /tmp/tool && /tmp/tool`。默认不联网安装依赖。需 glibc、额外共享库或 Windows 环境的程序不在本次支持范围内。
+
+升级前导出重要文件，关闭旧工作台，解压到新目录并沿用原浏览器、地址和端口。0.15.0 快照请选择“仅恢复对话和文件”。运行中的进程、终端和临时目录需重新创建。如需保留旧进程，请继续用旧版打开原快照。
 
 ## 0.15.0 · Linux 7.4
 
@@ -133,7 +139,7 @@ sh tools/launcher.sh
 
 - **环境快照**。在顶部点「快照」，命名并保存。继续操作后可随时点「恢复 → 打开副本」。副本从保存时的对话、文件、终端和 Linux 内存开始，原对话保留。切换后原来的临时进程结束。快照只保存在本浏览器的当前站点，可能包含敏感内容。删除对话时请另行删除相关快照。
 - **只读网址映射**。打开「能力管理 → Linux 网络」。可单独允许虚拟域名通过 GET 和 HEAD 访问某个受信基址。纯 HTML 示例的「试用只读网址映射」可在离线状态下让 Linux 读取网页函数返回的记录。SDK 还导出了原生 fetchRoutes。
-- **上游源码构建**。使用 [Unkernel a4099b4](https://github.com/pithings/unkernel/commit/a4099b4373250bdba9ac6b5809f465d5b6aab9b1) 构建单 CPU 内核与浏览器 SDK。两种界面共享同一套运行资源和快照。恢复副本时网络默认关闭。使用当前页面的模型与工具配置，刷新后按需重填密钥。
+- **上游源码构建**。使用 [Unkernel 242405b](https://github.com/pithings/unkernel/commit/242405bba3ba617b63044c03e6d7d8ce53bf82f1) 构建单 CPU 内核与浏览器 SDK。两种界面共享同一套运行资源和快照。恢复副本时网络默认关闭。使用当前页面的模型与工具配置，刷新后按需重填密钥。
 
 ## 其他功能
 

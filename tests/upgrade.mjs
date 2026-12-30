@@ -117,9 +117,10 @@ try {
       r.snapshot =
         branch !== r.id && (await a.exec('cat', ['/workspace/sub/old.txt'])).stdout.trim() === 'old-data'
       const legacy = (await a.listSnapshots()).find((x) => x.id === expectedId)
+      if (expectChanged && (!expectedId || !legacy)) throw Error('previous snapshot missing')
       if (legacy) {
         expectChanged ||= legacy.filesOnly
-        if (!legacy.compatible) throw Error('incompatible 0.9.0')
+        if (!legacy.compatible) throw Error('previous snapshot is unreadable')
         if (expectChanged) {
           if (!legacy.legacy && !legacy.filesOnly) throw Error('unexpected legacy metadata')
           const failure = await a.restoreSnapshot(legacy.id).then(

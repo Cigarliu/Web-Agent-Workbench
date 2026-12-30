@@ -1,4 +1,4 @@
-# Agent Workbench 0.15.0 架构与维护
+# Agent Workbench 0.16.0 架构与维护
 
 2026 年 12 月 15 日。应用拥有界面，浏览器 SDK 拥有运行环境，AgentC 执行工具循环。无界面指没有 React、DOM 渲染器与固定布局依赖。当前宿主仍依赖浏览器页面、Worker、IndexedDB 和安全上下文。关闭页面后不会在后台继续推理。
 
@@ -270,11 +270,13 @@ flowchart TD
 
 ## 维护 Unkernel
 
-- 固定 Unkernel a4099b4373250bdba9ac6b5809f465d5b6aab9b1，本地 SDK 为 0.3.0-261226-a4099b4.wb.1。
-- Linux 7.4 (87b69755cfd30f028f8f8822a7f1ea88036f7d88)，LLVM 22、Zig 0.16、ARM64 JIT、KW_SMP=0、KW_RELEASE=1。保留原有可选渲染资源、288 MiB 内存、Alpine EROFS 和 AgentC。
+- 固定 Unkernel 242405bba3ba617b63044c03e6d7d8ce53bf82f1，本地 SDK 为 0.3.0-261230-242405b.wb.1。
+- Linux 7.4 (87b69755cfd30f028f8f8822a7f1ea88036f7d88)，LLVM 22、Zig 0.16、ARM64 与 x86 JIT、KW_SMP=0、KW_RELEASE=1。保留原有可选渲染资源、288 MiB 内存、Alpine EROFS 和 AgentC。
 - 从源码检出后，使用仓库内的 `runtime/wasm` 和 `public/runtime`。从压缩包重建时使用包内 `site/sdk/assets` 与 `site/runtime`。不要在首次构建前删除这两个目录。`npm ci` 读取本地 SDK 包和锁文件。`tools/runtime.mjs` 在清空站点前按摘要还原大型资产，避免在 ZIP 内重复放置 WASM。只重建 SDK 时无需 app、React 入口或 vite.config.js。
 - 更换上游版本时，在干净源码树核对上游依赖和补丁，再应用 `tools/vendor/workbench.patch`。运行上游 `kernel/build.sh toolchain`、`binaryen`、`kernel`、`datadisk` 和 `base` 步骤，构建可选渲染资产或显式提供 `UNKERNEL_GL` 与 `UNKERNEL_VK`。安装上游锁定的 JS 依赖，完成类型检查和 `obuild`。同样的源码可按上游发行流水线构建，工具链差异可能改变产物摘要。
-- 从项目根目录运行 `node tools/vendor/package.cjs /path/to/unkernel /tmp/web-package` 处理构建输出，再从临时目录用 `npm pack` 生成本地 tar 包。调整本地版本、依赖锁、`core/build.js` 和独立的 fetchRoutes 入口。首次更换版本需将新构建的三份 WASM 复制到 `node_modules/unkernel/dist` 后再打包。更换 AgentC 或 EROFS 也要同时更新摘要。快照不可跨构建静默复用。
+- 工作流 `kernel-242405b.yml` 编译单核内核与 Web SDK。将其产物解压到对应上游源码的 `dist/`。首次从 0.15.0 导入时，在基线工作树使用本版 tools/vendor 下的脚本，执行 `node tools/vendor/upgrade.mjs /path/to/unkernel`。每次导入使用原始 dist。此步骤只在切换版本时运行，源码和成品包的日常构建都无需再次导入。
+- `x86.sh` 按 SHA-256 核对 Alpine 3.24.4 两个 minirootfs。可用 `WB_ALPINE_CACHE` 指向本地压缩包目录。`overlay.mjs` 使用上游 mkcpio.py 与 bundle.mjs 追加只读启动层，包含两个 musl 加载器和上游 kw-binfmt.sh，避免旧的 QEMU 注册抢先处理 x86。BusyBox 只在测试时上传。启动层随内核哈希绑定，定制镜像保持不变。普通会话以 UID 1000 运行，无需自动装包。
+- 手动维护时，从项目根目录运行 `node tools/vendor/package.cjs /path/to/unkernel /tmp/web-package` 处理构建输出，再从临时目录用 `npm pack` 生成本地 tar 包。调整本地版本、依赖锁、`core/build.js` 和独立的 fetchRoutes 入口。首次更换版本需将新构建的三份 WASM 复制到 `node_modules/unkernel/dist` 后再打包。更换 AgentC 或 EROFS 也要同时更新摘要。快照不可跨构建静默复用。
 - 回归至少运行 `npm test`、`npm run build`、`npm run test:snapshots`、`npm run test:snapshot-faults`、`npm run test:snapshot-ui`、`npm run test:routes`、`npm run test:network` 和原有的浏览器测试。所有 UI 操作只依赖 SDK 契约。`CHROME` 可指定本机 Chromium 可执行文件。
 
 ## 纯 Web 部署
@@ -320,7 +322,7 @@ npm run build
 ## 来源
 
 - [AgentC 固定源码](https://github.com/Cigarliu/agentc/tree/934e4c4c39ea9f66ca5cea5be7ce7231cf38a064)，MIT 许可见 notices/AgentC.txt，Mbed TLS 许可见 notices/mbedTLS.txt。
-- [Unkernel a4099b4](https://github.com/pithings/unkernel/tree/a4099b4373250bdba9ac6b5809f465d5b6aab9b1)，内核、SDK 和第三方来源详见 notices/THIRD-PARTY.md、LICENSE 和 LICENSE-MIT。
+- [Unkernel 242405b](https://github.com/pithings/unkernel/tree/242405bba3ba617b63044c03e6d7d8ce53bf82f1)，内核、SDK 和第三方来源详见 notices/THIRD-PARTY.md、LICENSE 和 LICENSE-MIT。
 - 根文件系统由早期工作台的 ARM64 镜像重新打包。详见 notices/alpine-packages.txt。对应 [Alpine 软件包](https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/) 和 [构建配方](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.24-stable/main)。附加包摘要在 notices/alpine-apk-sha256.txt。
 - 网页依赖与授权清单见 package-lock.json 和 site/licenses.txt。SDK 依赖许可见 site/sdk/licenses.txt。启动器使用 Go 标准库和 coder/websocket，授权见 notices/Go.txt 和 notices/coder-websocket.txt。
 

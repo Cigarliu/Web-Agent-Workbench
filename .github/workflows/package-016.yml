@@ -1,0 +1,138 @@
+name: Package and compare Workbench 0.16.0
+on:
+  push:
+    branches: [upgrade/unkernel-242405b]
+    paths-ignore: ['reports/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    defaults:
+      run:
+        shell: bash
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - uses: actions/checkout@v7
+        with:
+          ref: 30a2a7803d05ccc3a27bf6b33fe36505da5e8021
+          path: baseline
+          persist-credentials: false
+      - name: Package both versions
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/revision.txt
+          git -C baseline rev-parse HEAD >> results/revision.txt
+          node -e "if(require('./package.json').version !== '0.16.0') process.exit(1)"
+          for dir in baseline .; do
+            (cd "$dir"
+             if [[ $dir == baseline ]]; then npm ci; fi
+             npm run build
+             sh tools/launcher.sh
+             npm run bundle
+             npm run bundle:sdk
+             sha256sum public/runtime/{agentc,alpine.erofs} runtime/wasm/unkernel.wasm *.zip)
+          done
+          cmp public/runtime/agentc baseline/public/runtime/agentc
+          cmp public/runtime/alpine.erofs baseline/public/runtime/alpine.erofs
+          sha256sum *.zip > results/SHA256SUMS
+          for zip in Agent-Workbench*.zip; do
+            unzip -q "$zip" -d "$RUNNER_TEMP/check"
+            export WB_HOME="$RUNNER_TEMP/check/${zip%.zip}"
+            npm run test:package
+            cmp "$WB_HOME/site/runtime/agentc" baseline/public/runtime/agentc
+            cmp "$WB_HOME/site/runtime/alpine.erofs" baseline/public/runtime/alpine.erofs
+            cmp "$WB_HOME"/site/sdk/assets/unkernel-*.wasm runtime/wasm/unkernel.wasm
+          done
+      - name: Exercise x86 Linux programs in both offline distributions
+        run: |
+          export WB_ALPINE_CACHE="$RUNNER_TEMP/alpine"
+          mkdir -p "$WB_ALPINE_CACHE"
+          for kind in Agent-Workbench Agent-Workbench-SDK; do
+            WB_HOME="$RUNNER_TEMP/check/$kind-0.16.0" timeout 240 node tests/x86.mjs | tee "results/$kind-x86.txt"
+          done
+      - name: Alternate fresh Chromium runs on the same runner
+        run: |
+          export RESULTS="$PWD/results/results.jsonl"
+          for dir in baseline . . baseline baseline . . baseline baseline .; do
+            WB_HOME="$(realpath "$dir")" node tests/runtime-bench.mjs
+          done
+          for dir in baseline . . baseline baseline .; do
+            WB_PROFILE="$PWD/results/memory.jsonl" WB_HOME="$(realpath "$dir")" node tests/runtime-bench.mjs
+          done
+          WB_HOME="$PWD/baseline" npm run bench:scan | tee results/old.txt
+          npm run bench:scan | tee results/new.txt
+          node tests/compare-runtime.mjs results
+          cat results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify packaged SDK host approvals and tool results
+        run: |
+          export WB_HOME="$RUNNER_TEMP/check/Agent-Workbench-SDK-0.16.0"
+          WB_EVAL_OUT="$PWD/results/evaluation.json" npm run eval:host | tee results/evaluation.txt
+      - name: Test upgrade and run offline release suite
+        run: |
+          export WB_HOME="$RUNNER_TEMP/check/Agent-Workbench-0.16.0"
+          node tests/upgrade.mjs "$PWD/baseline" --changed-stamp | tee results/upgrade.txt
+          npm run test:release -- --go --package 2>&1 | tee results/qa.txt
+      - name: Verify archives rebuild offline runtime assets
+        run: |
+          cd "$RUNNER_TEMP/check/Agent-Workbench-0.16.0"
+          npm ci
+          npm run build
+          cmp site/runtime/agentc "$GITHUB_WORKSPACE/public/runtime/agentc"
+          cmp site/runtime/alpine.erofs "$GITHUB_WORKSPACE/public/runtime/alpine.erofs"
+          cmp node_modules/unkernel/dist/unkernel.wasm "$GITHUB_WORKSPACE/runtime/wasm/unkernel.wasm"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measurements-242405b
+          path: results/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Workbench-0.16.0
+          path: |
+            Agent-Workbench*.zip
+            results/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+  windows:
+    needs: compare
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Workbench-0.16.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - shell: pwsh
+        run: |
+          foreach ($line in Get-Content results/SHA256SUMS) {
+            $expected, $path = $line -split '  ', 2
+            if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $expected) { throw "Archive changed: $path" }
+          }
+          Expand-Archive Agent-Workbench-0.16.0.zip -DestinationPath .
+          Expand-Archive Agent-Workbench-SDK-0.16.0.zip -DestinationPath .
+          Set-Location Agent-Workbench-0.16.0
+          node tests/package.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:WB_HOME=(Resolve-Path ../Agent-Workbench-SDK-0.16.0).Path
+          node tests/package.mjs

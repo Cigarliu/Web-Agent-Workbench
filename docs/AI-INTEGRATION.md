@@ -1,4 +1,4 @@
-# 给编程助手的接入说明 · Agent Workbench SDK 0.15.0
+# 给编程助手的接入说明 · Agent Workbench SDK 0.16.0
 
 适用于 Codex、Claude Code 或接手项目的开发者。让编程助手能在没有历史聊天记录时准确使用随包的 SDK。此文件属于开发资料，无需注入最终用户的系统提示词。
 
