@@ -1,0 +1,44 @@
+name: Workbench Unkernel 242405b SDK checks
+on:
+  push:
+    branches: [upgrade/unkernel-242405b]
+    paths: ['tools/vendor/workbench.patch', '.github/workflows/sdk-242405b.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: pithings/unkernel
+          ref: 242405bba3ba617b63044c03e6d7d8ce53bf82f1
+          path: upstream
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.14.0
+          cache: false
+
+      - name: Test the patched SDK and its network policy
+        working-directory: upstream
+        shell: bash
+        run: |
+          git apply ../tools/vendor/workbench.patch
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          node --test test/{block,opfs-disk,tty,guest-files,9p,worker-shared,simd,jit,net-policy,net,web-wasi}.test.ts test/x64-tools/kwemu-jit-names.test.mjs

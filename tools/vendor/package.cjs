@@ -22,7 +22,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       name: 'unkernel',
-      version: '0.3.0-261226-a4099b4.wb.1',
+      version: '0.3.0-261230-242405b.wb.1',
       type: 'module',
       license: pkg.license,
       repository: pkg.repository,

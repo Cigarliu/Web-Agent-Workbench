@@ -1,0 +1,7 @@
+Workbench 0.16.0 includes musl 1.2.6-r3 (MIT) for x86_64 and i386 in the
+Unkernel initramfs layer. See tinycc/musl-COPYRIGHT for the license.
+Alpine Linux 3.24.4 minirootfs inputs and SHA-256 are pinned in
+tools/vendor/x86.sh. No x86 BusyBox executable ships in the layer.
+The Alpine kw-binfmt.sh script comes from pithings/unkernel commit
+242405bba3ba617b63044c03e6d7d8ce53bf82f1, guest/distro/alpine/rootfs/etc/,
+GPL-2.0-or-later. See LICENSE.
