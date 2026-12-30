@@ -1,0 +1,52 @@
+name: Stage verified Workbench kernel object
+on:
+  push:
+    branches: [upgrade/unkernel-242405b]
+    paths: ['.github/workflows/stage-wasm.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    if: github.repository == 'Cigarliu/Web-Agent-Workbench'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: pithings/unkernel
+          ref: 242405bba3ba617b63044c03e6d7d8ce53bf82f1
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kernel-sdk-242405b
+          run-id: 52791845648
+          github-token: ${{ github.token }}
+          path: upstream/dist
+      - name: Verify original and overlay kernel bytes
+        run: |
+          echo 'c56a8a32a0eb950a92c4a97e6ecd501dcbb25eee0dbad23fe273580ee5004bb4  upstream/dist/unkernel.wasm' | sha256sum -c -
+          bash tools/vendor/x86.sh "$RUNNER_TEMP/layer"
+          node tools/vendor/overlay.mjs upstream "$RUNNER_TEMP/layer"
+          echo '34b38784de21efba4f550fac7bc112941bba7a6c08a19c6c27cc2edd0cdfc665  upstream/dist/unkernel.wasm' | sha256sum -c -
+      - name: Store a Git blob only, without moving any refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          file=upstream/dist/unkernel.wasm
+          test "$(git hash-object "$file")" = 14079269fc8e80d2f59999ea6e3279ce0cb89931
+          base64 -w0 "$file" | jq -Rs '{encoding:"base64",content:.}' |
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha' |
+            grep -Fx 14079269fc8e80d2f59999ea6e3279ce0cb89931
